@@ -1,0 +1,5 @@
+# Review new pull requests once; do not automatically re-review follow-up pushes.
+reviews:
+  auto_review:
+    enabled: true
+    auto_incremental_review: false
