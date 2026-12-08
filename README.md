@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/weather-cli-16bit.svg)](https://www.npmjs.com/package/weather-cli-16bit)
 [![CI](https://github.com/jelrod27/weather-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/jelrod27/weather-cli/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![Node.js](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen)
+![Node.js](https://img.shields.io/badge/node-22.22.1%2B%20%7C%2024%2B-brightgreen)
 
 Weather for your terminal: current conditions, forecasts, ASCII art, and a compact
 status line for your shell prompt or tmux. Powered by
@@ -13,7 +13,7 @@ Type a location naturally: `weather San Ramon CA` works without quotes.
 
 ## Install and get started
 
-Requires **Node.js 20 or newer** and npm. Supports macOS, Linux, and Windows.
+Requires **Node.js 22.22.1 or newer on the 22.x line, or Node.js 24+** (Node.js 20 and 23 are not supported) and npm. Supports macOS, Linux, and Windows.
 
 ```bash
 npm install -g weather-cli-16bit
@@ -234,8 +234,8 @@ npm link
 | `npm run format`        | Format files with Prettier               |
 | `npm run dev`           | Restart the CLI when source files change |
 
-CI runs lint, formatting, coverage, secret scanning, and tests on Node 20, 22,
-and 24. Contribute through a PR to `main`.
+CI runs lint, formatting, coverage, secret scanning, and tests on Node 22.22.1,
+current Node 22, and Node 24. Contribute through a PR to `main`.
 
 ## Links and license
 

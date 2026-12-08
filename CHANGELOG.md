@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Require Node.js 22.22.1+ on the 22.x line or Node.js 24+; drop Node.js 20 and 23 support.
+- Upgrade `boxen` (`8.0.1` to `9.0.0`), `commander` (`14.0.3` to `15.1.0`), `ora` (`9.3.0` to `10.0.0`), and `lint-staged` (`16.4.0` to `17.7.0`).
+- Run CI lint and coverage on Node.js 22.22.1, and tests on Node.js 22.22.1, current 22, and 24.
+
 ## [0.5.0] - 2026-08-01
 
 ### 🏗️ Architecture (deep-module refactor)
