@@ -110,8 +110,11 @@ jobs:
 
   release:
     needs: [validate, publish]
+    # An empty version means no release was planned for this commit, so neither
+    # npm nor GitHub should record one.
     if: >-
       always() && needs.validate.result == 'success' &&
+      needs.validate.outputs.version != '' &&
       (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:

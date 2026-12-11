@@ -2,7 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { getReleasePlan, writeReleaseMetadata } from '../../scripts/prepare-release.js';
+import {
+  getReleasePlan,
+  isReleaseWorthy,
+  writeReleaseMetadata
+} from '../../scripts/prepare-release.js';
 
 const commit = 'a'.repeat(40);
 const older = 'b'.repeat(40);
@@ -130,5 +134,82 @@ describe('automatic release versions', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe('release gating', () => {
+  const skipped = { version: null, shouldPublish: false, distTag: 'latest' };
+
+  it.each([
+    ['docs: backfill the changelog'],
+    ['chore(deps): bump the npm-minor-patch group'],
+    ['chore(ci): stop automatic incremental reviews'],
+    ['test: smoke test the installed package'],
+    ['ci: shard Chromium across runners'],
+    ['build: pin workflow actions'],
+    ['style: reformat the README'],
+    ['refactor: extract the status formatter']
+  ])('skips a merge that only contains %s', (message) => {
+    expect(plan({ commits: [message] })).toEqual(skipped);
+  });
+
+  it.each([
+    ['feat: add a marine command'],
+    ['fix(status): honor --no-emoji'],
+    ['perf: cache geocoding results'],
+    ['revert: undo the marine command'],
+    ['fix(cli)!: drop Node 20']
+  ])('publishes a patch for %s', (message) => {
+    expect(plan({ commits: [message] })).toEqual({
+      version: '0.5.1',
+      shouldPublish: true,
+      distTag: 'latest'
+    });
+  });
+
+  it('publishes a breaking change declared in the message footer', () => {
+    const message = 'chore: align the runtime\n\nBREAKING CHANGE: Node 20 is unsupported.';
+    expect(plan({ commits: [message] }).shouldPublish).toBe(true);
+  });
+
+  it('publishes when any commit in the range qualifies', () => {
+    const commits = ['docs: describe the flag', 'fix(status): honor --no-emoji', 'chore: tidy'];
+    expect(plan({ commits }).shouldPublish).toBe(true);
+  });
+
+  it('releases a deliberate bump even when the commits would not qualify', () => {
+    expect(plan({ baseVersion: '0.6.0', commits: ['docs: describe the flag'] })).toEqual({
+      version: '0.6.0',
+      shouldPublish: true,
+      distTag: 'latest'
+    });
+  });
+
+  it('releases when no commit list was supplied', () => {
+    expect(plan({ commits: undefined }).shouldPublish).toBe(true);
+  });
+
+  it('does not treat a release type inside the body as the commit type', () => {
+    expect(plan({ commits: ['docs: mention fix: handling'] })).toEqual(skipped);
+  });
+
+  it('reuses an existing publication before judging the commits', () => {
+    expect(
+      plan({
+        commits: ['docs: describe the flag'],
+        registry: {
+          'dist-tags': { latest: '0.5.1' },
+          versions: { '0.5.1': { gitHead: commit } }
+        }
+      })
+    ).toEqual({ version: '0.5.1', shouldPublish: false, distTag: 'latest' });
+  });
+});
+
+describe('isReleaseWorthy', () => {
+  it('recognizes each release type and nothing else', () => {
+    expect(isReleaseWorthy(['feat: a', 'docs: b'])).toBe(true);
+    expect(isReleaseWorthy(['docs: a', 'chore: b'])).toBe(false);
+    expect(isReleaseWorthy([])).toBe(false);
   });
 });
