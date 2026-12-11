@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🔧 Improved
+
+- Publish from `main` only when the merged commits include a `feat:`, `fix:`, `perf:`, `revert:`, or breaking change, following Conventional Commits. Documentation, test, CI, and dependency-chore merges no longer cut an npm patch or a GitHub Release. A tracked version bumped above every publication still releases.
+
 ## [0.5.10] - 2026-12-08
 
 ### 💥 Breaking
