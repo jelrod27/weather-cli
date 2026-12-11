@@ -11,6 +11,10 @@ status line for your shell prompt or tmux. Powered by
 
 Type a location naturally: `weather San Ramon CA` works without quotes.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-demo.gif" alt="Terminal running weather London --art --art-style retro, showing an ASCII city scene above a current-conditions panel" width="760">
+</p>
+
 ## Install and get started
 
 Requires **Node.js 22.22.1 or newer on the 22.x line, or Node.js 24+** (Node.js 20 and 23 are not supported) and npm. Supports macOS, Linux, and Windows.
