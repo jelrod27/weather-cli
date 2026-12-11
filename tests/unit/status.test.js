@@ -40,6 +40,17 @@ describe('formatStatus', () => {
     expect(out.startsWith('San Ramon')).toBe(true);
   });
 
+  it('--no-emoji strips the icon as parsed by Commander', () => {
+    const out = strip(formatStatus(sampleData, { emoji: false }));
+    expect(out).not.toContain('☀️');
+    expect(out.startsWith('San Ramon')).toBe(true);
+  });
+
+  it('--no-emoji strips the icon in compact format as parsed by Commander', () => {
+    const out = strip(formatStatus(sampleData, { format: 'compact', emoji: false }));
+    expect(out).toBe('82°F');
+  });
+
   it('handles celsius', () => {
     const c = {
       ...sampleData,

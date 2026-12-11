@@ -40,7 +40,9 @@ export function formatStatus(data, options = {}) {
   const hi = Math.round(weather.main.temp_max);
   const lo = Math.round(weather.main.temp_min);
   const unit = data.displayUnit === 'fahrenheit' ? '°F' : '°C';
-  const icon = options.noEmoji ? '' : iconFor(main);
+  // Commander turns `--no-emoji` into `options.emoji === false`; direct callers
+  // pass `noEmoji`. Accept both so the flag works through the CLI.
+  const icon = options.noEmoji || options.emoji === false ? '' : iconFor(main);
   const name = weather.name;
 
   const fmt = options.format || 'default';

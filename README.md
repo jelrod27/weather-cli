@@ -51,6 +51,7 @@ weather coords 37.7749,-122.4194             # latitude and longitude
 weather London --art                        # add an ASCII weather scene
 weather London --art --animate              # animate the scene in an interactive terminal
 weather now London --json                   # request JSON weather data
+weather London -f                           # current conditions plus the next 24 hours
 ```
 
 Location-taking commands accept several words without quotes, including
@@ -58,6 +59,9 @@ Location-taking commands accept several words without quotes, including
 `weather forecast`. For `weather compare`, quote each multiword city so the two
 locations stay separate. Put options after the subcommand:
 `weather now London --fahrenheit --json`.
+
+`-f` is the short form of `--forecast`, which appends the next 24 hours to the
+current conditions instead of replacing them.
 
 ## Commands
 
@@ -154,10 +158,12 @@ weather status --refresh               # fetch the configured default location i
 weather status
 weather status --format compact
 weather status --format minimal
+weather status --no-emoji              # omit the weather icon
 ```
 
 You can also pass a location directly: `weather status London`. Add `--refresh`
-to fetch data if the report is missing or stale.
+to fetch data if the report is missing or stale, and `--no-emoji` to leave out
+the weather icon when your prompt already shows one.
 
 For Starship, add this to `~/.config/starship.toml`:
 
@@ -206,6 +212,19 @@ After a PR is merged to `main` and its CI checks pass, the release workflow
 publishes a new npm patch version and creates a matching GitHub Release. A
 README-only merge follows the same process. Unmerged PRs and feature branches
 are not published, and npm can take a few minutes to finish processing a release.
+
+The release version is chosen at publish time from the published registry and
+Git tags, so `package.json` here keeps the base version the workflow counts from
+and is not bumped for each release. That base version can therefore trail what
+is on npm; run `npm view weather-cli-16bit version` to see what is published.
+
+In a clone, `weather --version` runs whichever `weather` is on your `PATH`, which
+may still be an earlier global install. Run the clone directly instead:
+
+```bash
+npm start -- --version   # run bin/weather.js from this checkout
+npm link                 # or point the weather command at this checkout
+```
 
 The package contains the CLI, its source, and the README, license, and changelog
 listed in `package.json`. It does not contain the entire GitHub repository:
