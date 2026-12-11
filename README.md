@@ -209,9 +209,11 @@ shows changes when they reach the repository. npm shows the README included in a
 published package; editing GitHub alone does not update the npm page.
 
 After a PR is merged to `main` and its CI checks pass, the release workflow
-publishes a new npm patch version and creates a matching GitHub Release. A
-README-only merge follows the same process. Unmerged PRs and feature branches
-are not published, and npm can take a few minutes to finish processing a release.
+publishes a new npm patch version and creates a matching GitHub Release, but
+only when the merged commits include `feat:`, `fix:`, `perf:`, `revert:`, or a
+breaking change. Documentation, test, CI, and dependency-chore merges land on
+`main` without a release. Unmerged PRs and feature branches are not published,
+and npm can take a few minutes to finish processing a release.
 
 The release version is chosen at publish time from the published registry and
 Git tags, so `package.json` here keeps the base version the workflow counts from

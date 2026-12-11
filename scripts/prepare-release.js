@@ -6,13 +6,22 @@ import { pathToFileURL } from 'node:url';
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const sourceCommit = /^[a-f0-9]{40}$/;
 
+// Conventional Commit types that justify a published patch release. Documentation,
+// tests, CI configuration, and dependency chores merge without publishing one.
+const releaseType = /^(feat|fix|perf|revert)(\([^)]*\))?!?:/;
+const breakingChange = /^BREAKING[ -]CHANGE:/m;
+
 function compareVersions(left, right) {
   const a = left.split('.').map(Number);
   const b = right.split('.').map(Number);
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-export function getReleasePlan({ baseVersion, registry, tags, commit, isAncestor }) {
+export function isReleaseWorthy(commits) {
+  return commits.some((message) => releaseType.test(message) || breakingChange.test(message));
+}
+
+export function getReleasePlan({ baseVersion, registry, tags, commit, isAncestor, commits }) {
   if (!stableVersion.test(baseVersion)) {
     throw new Error('package.json must contain a stable version without leading zeros');
   }
@@ -36,6 +45,15 @@ export function getReleasePlan({ baseVersion, registry, tags, commit, isAncestor
     .filter((v) => stableVersion.test(v))
     .sort(compareVersions)
     .at(-1);
+
+  // A tracked version above every publication is a deliberate minor/major bump,
+  // so it releases even when the commits alone would not qualify. Without a
+  // commit list there is nothing to judge, so release rather than stay silent.
+  const deliberateBump = Boolean(highest) && compareVersions(baseVersion, highest) > 0;
+  if (commits && !deliberateBump && !isReleaseWorthy(commits)) {
+    return { version: null, shouldPublish: false, distTag };
+  }
+
   let version = baseVersion;
   if (highest && compareVersions(baseVersion, highest) <= 0) {
     const [major, minor, patch] = highest.split('.').map(Number);
@@ -68,11 +86,21 @@ async function main() {
     signal: AbortSignal.timeout(30000)
   });
   if (!response.ok) throw new Error(`npm registry returned HTTP ${response.status}`);
+  const registry = await response.json();
+  const publishedHead = registry?.versions?.[registry?.['dist-tags']?.latest]?.gitHead;
+  const commits =
+    typeof publishedHead === 'string' && sourceCommit.test(publishedHead)
+      ? git('log', '--format=%B%x00', `${publishedHead}..${commit}`)
+          .split('\0')
+          .map((message) => message.trim())
+          .filter(Boolean)
+      : undefined;
   const plan = getReleasePlan({
     baseVersion: pkg.version,
-    registry: await response.json(),
+    registry,
     tags: git('tag', '--list', 'v*').split('\n'),
     commit,
+    commits,
     isAncestor: (ancestor, descendant) => {
       try {
         git('merge-base', '--is-ancestor', ancestor, descendant);
@@ -89,7 +117,7 @@ async function main() {
     if (plan.shouldPublish) writeReleaseMetadata(process.cwd(), plan.version, commit);
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `version=${plan.version}\nshould_publish=${plan.shouldPublish}\ndist_tag=${plan.distTag}\n`
+      `version=${plan.version ?? ''}\nshould_publish=${plan.shouldPublish}\ndist_tag=${plan.distTag}\n`
     );
   }
 }

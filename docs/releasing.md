@@ -1,10 +1,29 @@
 # npm releases
 
-Every push to `main` whose **CI** workflow succeeds triggers **NPM Publish**.
-This includes a merged PR. Pull request checks, failed CI, and branch pushes do
-not publish. The release uses the exact commit that passed the complete CI
-workflow, including the Node 20/22/24 test matrix, lint, formatting, coverage,
-and secret scanning.
+A push to `main` whose **CI** workflow succeeds triggers **NPM Publish**, but only
+when the commits since the last published release include a release-worthy change.
+Pull request checks, failed CI, and branch pushes do not publish. The release uses
+the exact commit that passed the complete CI workflow, including the Node 22.22.1,
+22, and 24 test matrix, lint, formatting, coverage, and secret scanning.
+
+## What counts as a release
+
+`scripts/prepare-release.js` reads the commit messages between the last published
+`gitHead` and the candidate commit, following Conventional Commits:
+
+| Commit                                                             | Publishes       |
+| ------------------------------------------------------------------ | --------------- |
+| `feat:`, `fix:`, `perf:`, `revert:`                                | Yes, as a patch |
+| Any type with `!` or a `BREAKING CHANGE:` footer                   | Yes, as a patch |
+| `docs:`, `chore:`, `test:`, `ci:`, `build:`, `style:`, `refactor:` | No              |
+
+A merge that only changes documentation, tests, CI configuration, or dependency
+lockfiles therefore lands on `main` without an npm version or a GitHub Release.
+Publishing a dependency or tooling change that carries none of those types means
+using a `fix:` or `perf:` commit, or bumping `package.json` deliberately; a
+tracked version above every publication always releases. Without a readable
+commit list the planner releases rather than staying silent, so a broken
+comparison cannot block a real fix.
 
 ## Versions
 
