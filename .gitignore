@@ -24,6 +24,9 @@ id_rsa*
 node_modules/
 jspm_packages/
 
+# Local opt-in Roach forecast pilot (needs a recording and service credentials)
+tools/roach/
+
 # Logs
 *.log
 npm-debug.log*
