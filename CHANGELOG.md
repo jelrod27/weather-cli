@@ -7,11 +7,122 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [0.5.10] - 2026-12-08
+
+### 💥 Breaking
 
 - Require Node.js 22.22.1+ on the 22.x line or Node.js 24+; drop Node.js 20 and 23 support.
+
+### 📦 Dependencies
+
 - Upgrade `boxen` (`8.0.1` to `9.0.0`), `commander` (`14.0.3` to `15.1.0`), `ora` (`9.3.0` to `10.0.0`), and `lint-staged` (`16.4.0` to `17.7.0`).
+- Update `cross-spawn` in `package-lock.json`, leaving `npm audit` clean.
+
+### 🧪 Testing
+
+- Add `tests/unit/interactivePrompts.test.js`, exercising the real Inquirer 14 prompt flow, config persistence, and Boxen 9 rendering.
 - Run CI lint and coverage on Node.js 22.22.1, and tests on Node.js 22.22.1, current 22, and 24.
+
+## [0.5.9] - 2026-12-06
+
+### 🧪 Testing
+
+- Replace the smoke test with one that packs the npm tarball, installs it in a temporary directory, and checks the installed binary's `--help`, `--version`, and a fixture-backed San Ramon forecast. The old script passed even when the version check failed.
+
+## [0.5.8] - 2026-12-05
+
+### 📦 Dependencies
+
+- Bump the development npm-minor-patch group with four updates.
+
+## [0.5.7] - 2026-11-28
+
+### 📦 Dependencies
+
+- Bump the npm-minor-patch group with three updates.
+
+## [0.5.6] - 2026-11-28
+
+### 🔧 Improved
+
+- Add `.coderabbit.yaml` so CodeRabbit reviews each new pull request once and skips automatic incremental reviews on later pushes. Manual review requests stay available; CI and human review are unchanged.
+
+## [0.5.5] - 2026-11-26
+
+### 🐛 Fixed
+
+- Honor and validate the `metric`, `imperial`, `celsius`, and `fahrenheit` units aliases instead of silently ignoring them.
+- Reject malformed coordinate pairs instead of attempting a lookup.
+- Convert marine current velocity to m/s.
+- Compare temperatures in a common unit.
+- Align radar output with the upcoming intervals.
+- Distinguish missing radar data from dry weather.
+- Show forecast times in the location's time zone.
+- Keep JSON stdout machine-readable.
+
+## [0.5.4] - 2026-11-23
+
+### 📦 Dependencies
+
+- Bump the npm-minor-patch group with four updates.
+
+## [0.5.3] - 2026-11-14
+
+### 🔧 Improved
+
+- Emphasize the Feels Like, Humidity, UV Index, Pressure, and Dew Point labels in bold, ending the emphasis at the colon so readings stay in regular weight and terminal spacing is unchanged.
+
+## [0.5.2] - 2026-11-14
+
+### 🐛 Fixed
+
+- Restore unquoted multiword subcommands; `weather forecast san ramon ca` no longer reports excess arguments.
+- Restore interactive prompts and `weather config` under Inquirer 14.
+- Convert provider dew points to Fahrenheit exactly once instead of twice.
+- Retry timed-out GET requests with a fresh deadline per bounded attempt, reporting diagnostics on stderr while leaving canceled requests, timed-out writes, and permanent client errors unretried.
+
+### 🔧 Improved
+
+- Preserve city words such as Imperial, match full provider state and province names, reject unmatched explicit regions, and prefer exact full city names before inferred suffixes. Portland ME stays in Maine, and Sa Pa, Mae On, and Yen My keep their names.
+- Refresh the shared GitHub and npm README with a versionless title and live npm badge.
+
+### 📦 Caching
+
+- Bump the cache schema to 5 so previously cached mixed-unit reports are discarded.
+
+## [0.5.1] - 2026-11-14
+
+### ✨ Added
+
+- Publish a new npm patch automatically after successful `main` CI, then create the matching GitHub Release. Build-only version updates avoid commits to `main`; queued runs, source-commit metadata, retry handling, and live ancestry checks prevent duplicate publication and keep older completed builds from replacing `latest`.
+
+### 🔒 Security
+
+- Sanitize provider text before it reaches the terminal or disk, including malformed array values, and strip terminal escape sequences before unsafe punctuation.
+- Tighten existing POSIX cache and config directories and files before reads.
+- Pin workflow actions, publish with npm provenance, and add secret-scanning rules.
+
+### 🐛 Fixed
+
+- Request the supported `precipitation_probability_max` daily field so weather requests stop failing with HTTP 400, and label the current-conditions rain chance as the daily maximum.
+- Route shared flags placed after a subcommand to that subcommand, including the `watch --json` regression.
+
+### 📦 Caching
+
+- Bump the cache schema to 4 so previously cached unsanitized provider text cannot bypass the new provider-to-display boundary.
+
+### 📦 Dependencies
+
+- Consolidate six reviewed dependency updates, including `axios` `1.20.0`, `Vite` `8.3.4`, `Vitest` `4.1.12`, and `follow-redirects` `1.16.2`.
+- Bump `inquirer` to `14.2.5`, `chalk` to `6.0.1`, the Vitest major group, and the GitHub Actions group.
+
+### 🧪 Testing
+
+- Add an aggregate CI check named `test` that requires every Node matrix job to succeed. Branch protection already required this context, but only the per-version `test (20)`, `test (22)`, and `test (24)` contexts were emitted.
+
+### 📚 Documentation
+
+- Fix outdated repository links in the README.
 
 ## [0.5.0] - 2026-08-01
 
