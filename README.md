@@ -215,9 +215,16 @@ are not published, and npm can take a few minutes to finish processing a release
 
 The release version is chosen at publish time from the published registry and
 Git tags, so `package.json` here keeps the base version the workflow counts from
-and is not bumped for each release. A fresh clone therefore reports that base
-version from `weather --version`, which can trail the version on npm; run
-`npm view weather-cli-16bit version` to see what is published.
+and is not bumped for each release. That base version can therefore trail what
+is on npm; run `npm view weather-cli-16bit version` to see what is published.
+
+In a clone, `weather --version` runs whichever `weather` is on your `PATH`, which
+may still be an earlier global install. Run the clone directly instead:
+
+```bash
+npm start -- --version   # run bin/weather.js from this checkout
+npm link                 # or point the weather command at this checkout
+```
 
 The package contains the CLI, its source, and the README, license, and changelog
 listed in `package.json`. It does not contain the entire GitHub repository:
