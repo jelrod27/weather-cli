@@ -67,6 +67,13 @@ locations stay separate. Put options after the subcommand:
 `-f` is the short form of `--forecast`, which appends the next 24 hours to the
 current conditions instead of replacing them.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-alerts.gif" alt="weather San Ramon CA --art resolving an unquoted multiword location, showing two NWS cold weather advisories above the current-conditions panel in Fahrenheit" width="720">
+</p>
+
+Unquoted multiword locations resolve to the right city, active NWS alerts render
+above the panel, and US locations report Fahrenheit automatically.
+
 ## Commands
 
 | Command                                           | What it does                                                  |
@@ -144,9 +151,21 @@ weather --list-themes
 weather --preview-themes
 ```
 
-`--art-style` accepts a named theme or `random`. The `default` theme chooses day
-or night colors automatically. Add `--animate` for animation in an interactive
-terminal, or `--no-art` to disable art for a command.
+`--art-style` accepts a named theme or `random`. Add `--animate` for animation
+in an interactive terminal, or `--no-art` to disable art for a command.
+
+`retro`, `cyberpunk`, and `tokyo-night` below are three of the fourteen palettes:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-themes.gif" alt="The same London scene rendered in the retro, cyberpunk, and tokyo-night palettes" width="680">
+</p>
+
+The `default` palette picks day or night colours from the location's local time,
+so the same command looks different depending on where and when you run it:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-day.gif" alt="weather Tokyo --art showing the daytime palette with clouds and a sunlit ground" width="720">
+</p>
 
 ## Shell prompt and tmux
 
