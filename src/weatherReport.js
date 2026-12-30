@@ -15,7 +15,7 @@ import { wmoToOwm, usAqiToOwmAqi } from './api/wmoToOwm.js';
  *   {
  *     current: { name, coord, sys, main, wind, weather, uv_index,
  *               visibility, dew_point, cloud_cover, cape, solar_radiation,
- *               precip_probability, pressure_trend, dt },
+ *               precip_probability, rain_24h_mm, pressure_trend, dt },
  *     forecast: { list: [{ dt, main, weather, wind, aqi, dt_txt }], today },
  *     pollution: { list: [{ main: { aqi } }] },
  *     dailyAqi: { <dateString>: <1-5> },
@@ -45,6 +45,26 @@ function nearestHourlyIndex(times, refIso) {
     }
   }
   return bestIdx;
+}
+
+// Sum liquid precipitation only. A gap or a partial day is not a dry day.
+function rainfall24hMm(series, end) {
+  const { time, rain, showers } = series;
+  if (
+    !Number.isFinite(end) ||
+    ![time, rain, showers].every((values) => Array.isArray(values) && values.length === 96)
+  )
+    return null;
+  let total = 0;
+  for (let i = 0; i < time.length; i++) {
+    if (time[i] !== end - (95 - i) * 900) return null;
+    const steady = rain[i];
+    const convective = showers[i];
+    if (!Number.isFinite(steady) || steady < 0 || !Number.isFinite(convective) || convective < 0)
+      return null;
+    total += steady + convective;
+  }
+  return Number(total.toFixed(3));
 }
 
 // Build a WeatherReport object from Open-Meteo responses + geocoding result.
@@ -176,8 +196,9 @@ export function normalizeToOwmShape({ place, forecast, airQuality, windUnit = 'm
   const aqi = usAqiToOwmAqi(aqCurrent);
   const pollution = aqi !== null ? { list: [{ main: { aqi } }] } : { list: [] };
 
-  // Minutely-15 precipitation data (for radar command)
-  const minutely = forecast.minutely_15 || {};
+  // Keep the radar series intact. Only cache the total for rainfall history.
+  const series = forecast.minutely_15 || {};
+  const minutely = series.precipitation ? series : {};
 
   return {
     current: {
@@ -209,6 +230,7 @@ export function normalizeToOwmShape({ place, forecast, airQuality, windUnit = 'm
       cape: cur.cape ?? null,
       solar_radiation: hourly.shortwave_radiation?.[curIdx] ?? null,
       precip_probability: daily.precipitation_probability_max?.[0],
+      rain_24h_mm: rainfall24hMm(series, cur.time),
       pressure_trend: pressureTrend,
       dt
     },
