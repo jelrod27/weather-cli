@@ -29,6 +29,7 @@ import { WeatherError, mapErrorToExitCode } from '../utils/errors.js';
 import { parseLocation } from '../utils/locationParser.js';
 import { convertTemperature } from '../units.js';
 import { parseCoordinatePair, parseWatchInterval } from '../utils/validators.js';
+import { buildBrief, formatBrief, isToday } from './brief.js';
 import { runStatus } from './status.js';
 import { geocode } from '../api/openmeteo.js';
 import { fetchHistorical, isValidDate } from '../api/historical.js';
@@ -39,12 +40,15 @@ import { getScene } from '../ascii/index.js';
 
 // ─── Shared helpers ──────────────────────────────────────────────
 
-function withUnitOptions(cmd) {
+function withUnitOptions(
+  cmd,
+  jsonDescription = 'Output raw JSON weather data instead of formatted terminal output'
+) {
   return cmd
     .option('-u, --units <type>', 'Temperature units (metric/imperial/celsius/fahrenheit)', 'auto')
     .option('--celsius', 'Force Celsius temperature display')
     .option('--fahrenheit', 'Force Fahrenheit temperature display')
-    .option('--json', 'Output raw JSON weather data instead of formatted terminal output');
+    .option('--json', jsonDescription);
 }
 
 function withArtOptions(cmd) {
@@ -84,10 +88,14 @@ async function resolveLocation(locationWords) {
   throw new WeatherError('No location provided', 'INVALID_INPUT');
 }
 
-async function fetchWithCache(location, userUnits, { fetcher = getWeather, quiet = false } = {}) {
+async function fetchWithCache(
+  location,
+  userUnits,
+  { fetcher = getWeather, quiet = false, acceptCached = () => true } = {}
+) {
   const cacheKey = userUnits || 'auto';
   const cached = await getCachedWeather(location, cacheKey);
-  if (cached) {
+  if (cached && acceptCached(cached)) {
     if (!quiet) console.log(chalk.gray('📦 Using cached data...'));
     return cached;
   }
@@ -315,6 +323,19 @@ function registerAll(program) {
     }
     const loc = await resolveLocation(locationWords);
     await runCurrentCommand(loc, options);
+  });
+
+  withUnitOptions(
+    program
+      .command('brief [location...]')
+      .description('Summarize today and suggest a time outdoors'),
+    'Output the daily brief as JSON'
+  ).action(async (locationWords, options) => {
+    const location = await resolveLocation(locationWords);
+    const units = processTemperatureOptions(options);
+    const data = await fetchWithCache(location, units, { quiet: true, acceptCached: isToday });
+    const brief = buildBrief(data);
+    console.log(options.json ? JSON.stringify(brief, null, 2) : formatBrief(brief));
   });
 
   // forecast

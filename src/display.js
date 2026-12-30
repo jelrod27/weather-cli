@@ -90,7 +90,7 @@ function displayAlerts(alerts) {
   return parts.join('\n');
 }
 
-function forecastTimeZone(timeZone) {
+export function forecastTimeZone(timeZone) {
   try {
     return timeZone
       ? new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone

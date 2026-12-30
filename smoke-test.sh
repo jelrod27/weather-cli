@@ -49,3 +49,18 @@ assert.equal(report.displayUnit, 'fahrenheit');
 assert.equal(report.forecast?.list?.[0]?.main?.temp, 71, 'Expected the fixture forecast');
 JS
 printf 'Passed weather forecast San Ramon CA --json\n'
+
+NODE_OPTIONS=--import=./smoke-forecast-fixture.mjs \
+  "$weather" brief San Ramon CA --json > brief.json
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const brief = JSON.parse(readFileSync('brief.json', 'utf8'));
+assert.equal(brief.location, 'San Ramon, US');
+assert.equal(brief.temperature, 68);
+assert.equal(brief.displayUnit, 'fahrenheit');
+assert.equal(brief.precipitation, null);
+assert.equal(brief.outdoors, null);
+JS
+printf 'Passed weather brief San Ramon CA --json\n'

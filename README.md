@@ -47,6 +47,7 @@ Publishing a release does not automatically update an already installed CLI.
 ## Everyday examples
 
 ```bash
+weather brief San Ramon CA                  # today at a glance
 weather forecast san ramon ca               # next 24 hours, no quotes needed
 weather 5day Paris                          # five-day forecast
 weather now "San Ramon CA" --fahrenheit     # force Fahrenheit
@@ -80,6 +81,7 @@ above the panel, and US locations report Fahrenheit automatically.
 | ------------------------------------------------- | ------------------------------------------------------------- |
 | `weather [location...]`                           | Show current conditions; no arguments starts interactive mode |
 | `weather now [location...]`                       | Show current conditions explicitly                            |
+| `weather brief [location...]`                     | Summarize today and suggest a time outdoors                   |
 | `weather forecast [location...]`                  | Show the next 24 hours                                        |
 | `weather 5day [location...]`                      | Show the five-day forecast                                    |
 | `weather compare <city1> <city2>`                 | Compare weather in two locations                              |
@@ -98,6 +100,29 @@ above the panel, and US locations report Fahrenheit automatically.
 For commands with an optional location, set a default with `weather config` to
 avoid supplying it each time. Run `weather <command> --help` for the options
 supported by that command.
+
+### Daily brief
+
+Run `weather brief San Ramon CA` or use `weather brief` for your default location.
+The brief uses the local date and time at the selected place. It shows current
+conditions, today's high and low, and the highest hourly chance of precipitation
+remaining today. The time range covers the forecast hour. Precipitation can
+begin at any point in that hour.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-brief.gif" alt="weather brief Melbourne showing light drizzle, a 78% precipitation chance from 3 PM to 4 PM and an outdoor window from 7 PM to 8 PM" width="542">
+</p>
+
+The outdoor suggestion looks for up to four consecutive full hours of daylight
+with clear or cloudy skies, 10–28°C (50–82°F), wind below 8 m/s (about 18 mph)
+and less than a 30% chance of precipitation. Longer windows win, then drier
+ones, then earlier ones. If none qualify, the line is omitted. Active alerts
+replace tips and outdoor suggestions. Alerts are currently available only in the US.
+
+`weather brief London --celsius --json` returns the summary, including the
+location's time zone and Unix seconds for each interval's `start` and `end`.
+Missing intervals are `null`. The command uses the regular forecast cache,
+refreshes after local midnight, and needs no additional service or API key.
 
 ### Watch, marine, and historical weather
 
@@ -130,7 +155,7 @@ On supported weather commands, override the units with:
 
 Marine and historical weather currently use metric units.
 
-Current weather, forecasts, coordinates, radar, marine, history, compare, and
+Current weather, daily briefs, forecasts, coordinates, radar, marine, history, compare, and
 status support `--json`. Each successful run writes a single JSON document to
 stdout, whether it fetches or uses the cache. `watch --json` streams one JSON
 document per line (NDJSON), without clearing the screen or printing banners.
