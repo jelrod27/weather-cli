@@ -110,14 +110,14 @@ export function normalizeToOwmShape({ place, forecast, airQuality, windUnit = 'm
     dailyAqiMap[dateKey] = aqi;
   }
 
-  // Keep the first local day, including a possible 25th hour on DST rollback.
+  // Keep both endpoints of the first local day, including a possible 25th hour.
   // Open-Meteo timestamps precipitation probability at the END of each hour.
-  const hours = (hourly.time || []).slice(1, 26).map((time, i) => ({
+  const hours = (hourly.time || []).slice(0, 26).map((time, i) => ({
     end: isoToUnix(time),
-    temperature: hourly.temperature_2m?.[i + 1] ?? null,
-    windSpeed: hourly.wind_speed_10m?.[i + 1] ?? null,
-    weatherCode: hourly.weather_code?.[i + 1] ?? null,
-    probability: hourly.precipitation_probability?.[i + 1] ?? null
+    temperature: hourly.temperature_2m?.[i] ?? null,
+    windSpeed: hourly.wind_speed_10m?.[i] ?? null,
+    weatherCode: hourly.weather_code?.[i] ?? null,
+    probability: hourly.precipitation_probability?.[i] ?? null
   }));
 
   const list = [];

@@ -157,7 +157,7 @@ describe('weather brief', () => {
   it('skips incomplete, windy and stormy hours without bridging gaps in metric mode', async () => {
     forecast.current.temperature_2m = 12;
     forecast.hourly.temperature_2m.fill(17);
-    forecast.hourly.wind_speed_10m[10] = 9;
+    forecast.hourly.wind_speed_10m[9] = 9;
     forecast.hourly.precipitation_probability[13] = null;
     forecast.hourly.weather_code[16] = 95;
     forecast.hourly.temperature_2m[17] = 31;
@@ -190,5 +190,11 @@ describe('weather brief', () => {
     forecast.hourly.weather_code[13] = code;
     forecast.hourly.precipitation_probability[13] = 82;
     expect(await brief()).not.toContain('umbrella');
+  });
+
+  it('waits for a storm to clear at the start of an otherwise mild hour', async () => {
+    forecast.hourly.weather_code[9] = 95;
+    const summary = JSON.parse(await brief('--json'));
+    expect(summary.outdoors).toEqual({ start: hour(10), end: hour(14) });
   });
 });

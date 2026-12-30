@@ -11,32 +11,44 @@ function clock(time, timeZone) {
     .replace(':00', '');
 }
 
+function isMild({ temperature, windSpeed, weatherCode }, displayUnit, windUnit) {
+  if (!Number.isFinite(temperature) || !Number.isFinite(windSpeed)) return false;
+  const degrees = convertTemperature(temperature, displayUnit, 'celsius');
+  return (
+    degrees >= 10 &&
+    degrees <= 28 &&
+    windSpeed >= 0 &&
+    windSpeed < (windUnit === 'mph' ? 18 : 8) &&
+    [0, 1, 2, 3].includes(weatherCode)
+  );
+}
+
 // Prefer length, then lower total precipitation probability, then the earlier start.
-function bestWindow(hours, now, { sunrise, sunset }, displayUnit, windUnit) {
+function bestWindow(hours, now, { current, forecast, displayUnit, windUnit }) {
+  const { sunrise, sunset } = current.sys;
   if (!Number.isFinite(sunrise) || !Number.isFinite(sunset)) return null;
+  // Temperature, wind and sky are snapshots. Require mild conditions at both
+  // ends, even when the preceding hour has already ended or had heavy rain.
+  const mild = new Set(
+    forecast.today.hours
+      .filter((sample) => isMild(sample, displayUnit, windUnit))
+      .map((sample) => sample.end)
+  );
   let best = null;
   let lowestRisk = Infinity;
   let stretch = [];
   for (const hour of hours) {
-    const { end, temperature, probability, windSpeed, weatherCode } = hour;
+    const { end, probability } = hour;
     const start = end - HOUR;
-    const degrees = convertTemperature(temperature, displayUnit, 'celsius');
     if (
       start < now ||
       start < sunrise ||
       end > sunset ||
-      !Number.isFinite(temperature) ||
-      degrees < 10 ||
-      degrees > 28 ||
-      !Number.isFinite(windSpeed) ||
-      windSpeed < 0 ||
-      windSpeed >= (windUnit === 'mph' ? 18 : 8) ||
-      ![0, 1, 2, 3].includes(weatherCode) ||
+      !mild.has(start) ||
+      !mild.has(end) ||
       probability >= 30
-    ) {
-      stretch = [];
+    )
       continue;
-    }
     if (stretch.at(-1)?.end !== start) stretch = [];
     stretch.push(hour);
     if (stretch.length > 4) stretch.shift();
@@ -74,7 +86,8 @@ export function isToday({ timezone, current }) {
   return day.format(current.dt * 1000) === day.format(Date.now());
 }
 
-export function buildBrief({ current, displayUnit, timezone, forecast, windUnit, alerts }) {
+export function buildBrief(report) {
+  const { current, displayUnit, timezone, forecast, alerts } = report;
   const timeZone = forecastTimeZone(timezone);
   const now = Math.floor(Date.now() / 1000);
   const weekday = new Date(now * 1000).toLocaleDateString('en-US', {
@@ -101,9 +114,7 @@ export function buildBrief({ current, displayUnit, timezone, forecast, windUnit,
     start: peak.end - HOUR,
     end: peak.end
   };
-  const outdoors = alerts.length
-    ? null
-    : bestWindow(hours, now, current.sys, displayUnit, windUnit);
+  const outdoors = alerts.length ? null : bestWindow(hours, now, report);
   return {
     location: [current.name, current.sys.country].filter(Boolean).join(', '),
     date,
