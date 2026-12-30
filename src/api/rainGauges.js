@@ -1,0 +1,217 @@
+import httpClient from './http.js';
+import { stripControlChars } from '../utils/validators.js';
+
+const USGS = 'https://api.waterdata.usgs.gov/ogcapi/v1/collections';
+const RAIN_MAP = 'https://www.ccflood.us/txt/current_data.csv';
+const RADIUS_KM = 10;
+const RAD = Math.PI / 180;
+const HOUR = 3600;
+
+function isRecent(end) {
+  const age = Date.now() / 1000 - end;
+  return age >= 0 && age <= 1.5 * HOUR;
+}
+
+export function isFreshGauge({ end, polledAt = end }) {
+  return isRecent(end) && isRecent(polledAt);
+}
+
+function distanceKm(origin, lat, lon) {
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return Infinity;
+  const a =
+    Math.sin(((lat - origin.lat) * RAD) / 2) ** 2 +
+    Math.cos(origin.lat * RAD) *
+      Math.cos(lat * RAD) *
+      Math.sin(((lon - origin.lon) * RAD) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+
+function decimal(value) {
+  return /^-?\d+(?:\.\d+)?$/.test(String(value)) ? Number(value) : NaN;
+}
+
+const pacific = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit'
+});
+
+// RainMap supplies Pacific wall time with no offset. Round-trip both offsets
+// to reject invalid dates and the ambiguous hour when daylight time ends.
+function pacificTime(value) {
+  const parts = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)$/.exec(value);
+  if (!parts) return NaN;
+  const [, month, day, year, hour, minute, second] = parts.map(Number);
+  const matches = [7, 8]
+    .map((offset) => Date.UTC(year, month - 1, day, hour + offset, minute, second))
+    .filter((ms) => pacific.format(ms).replace(',', '') === value);
+  return matches.length === 1 ? matches[0] / 1000 : NaN;
+}
+
+// Each RainMap section has its own header. Skip quoted or misaligned
+// records instead of guessing which column contains the 24-hour total.
+function rainMapRows(lines, section) {
+  const [header, ...records] = lines.filter((line) => line.startsWith(section + ','));
+  if (!header) return [];
+  const columns = header.split(',');
+  return records
+    .filter((line) => !line.includes('"'))
+    .map((line) => line.split(','))
+    .filter((fields) => fields.length === columns.length)
+    .map((fields) => Object.fromEntries(columns.map((name, i) => [name, fields[i]])));
+}
+
+async function countyGauge(origin, options) {
+  const { data } = await httpClient.get(RAIN_MAP, { ...options, responseType: 'text' });
+  if (typeof data !== 'string') return null;
+  const lines = data.split(/\r?\n/);
+  // The report end is shared by all gauges, including offline stations.
+  const polls = new Map(rainMapRows(lines, 'gage_station').map((row) => [row.id, row.poll_time]));
+  let nearest = null;
+  for (const row of rainMapRows(lines, 'gage_rain')) {
+    const distance = distanceKm(origin, decimal(row.latitude), decimal(row.longitude));
+    if (distance > RADIUS_KM || (nearest && distance >= nearest.distanceKm)) continue;
+    const inches = decimal(row.hour_24);
+    const end = pacificTime(row.report_time);
+    const station = stripControlChars(row.name?.replaceAll('&#39;', "'"), { maxLength: 80 });
+    const stationId = row.id;
+    const polledAt = pacificTime(polls.get(stationId));
+    if (
+      !station ||
+      !/^\d+$/.test(stationId) ||
+      row.rain_units !== 'Inch' ||
+      !Number.isFinite(inches) ||
+      inches < 0 ||
+      !isFreshGauge({ end, polledAt })
+    )
+      continue;
+    nearest = {
+      mm: inches * 25.4,
+      end,
+      polledAt,
+      source: 'Contra Costa County',
+      station,
+      stationId,
+      distanceKm: distance
+    };
+  }
+  return nearest;
+}
+
+function usgsTotal(series, rows) {
+  const samples = rows
+    .filter((row) => row.time_series_id === series.id)
+    .map((row) => ({ ...row, end: Date.parse(row.time) / 1000 }))
+    .sort((a, b) => b.end - a.end);
+  if (samples.length < 2 || !isRecent(samples[0].end)) return null;
+  const end = samples[0].end;
+  const step = end - samples[1].end;
+  if (![300, 600, 900, 1800, 3600].includes(step)) return null;
+
+  // Each increment belongs to the interval ending at its timestamp. Require
+  // a sample at the opening boundary too, but exclude its preceding rain.
+  const count = (24 * HOUR) / step;
+  if (samples[count]?.end !== end - 24 * HOUR) return null;
+  let inches = 0;
+  for (let i = 0; i < count; i++) {
+    const row = samples[i];
+    const amount = decimal(row.value);
+    if (
+      row.end !== end - i * step ||
+      row.qualifier?.length ||
+      row.parameter_code !== '00045' ||
+      row.unit_of_measure !== 'in' ||
+      row.monitoring_location_id !== series.monitoring_location_id ||
+      !Number.isFinite(amount) ||
+      amount < 0
+    )
+      return null;
+    inches += amount;
+  }
+  const stationId = series.monitoring_location_id;
+  return {
+    mm: inches * 25.4,
+    end,
+    source: 'USGS',
+    station: 'Gauge ' + stationId.slice(5),
+    stationId,
+    distanceKm: series.distanceKm
+  };
+}
+
+async function usgsGauge(origin, options) {
+  const { lat, lon } = origin;
+  const dy = RADIUS_KM / 110;
+  const dx = dy / Math.cos(lat * RAD);
+  const bbox = [lon - dx, lat - dy, lon + dx, lat + dy].map((n) => n.toFixed(4)).join(',');
+  const { data } = await httpClient.get(USGS + '/time-series-metadata/items', {
+    ...options,
+    params: {
+      f: 'json',
+      bbox,
+      parameter_code: '00045',
+      computation_period_identifier: 'Points',
+      limit: 300
+    }
+  });
+  // Metadata can lag the actual readings by several hours. Use it only to
+  // weed out inactive stations before requesting the nearest three series.
+  const candidates = data.features
+    .map(({ properties, geometry }) => {
+      const [x, y] = geometry?.coordinates ?? [];
+      return { ...properties, distanceKm: distanceKm(origin, decimal(y), decimal(x)) };
+    })
+    .filter(
+      (s) =>
+        s.distanceKm <= RADIUS_KM &&
+        s.parameter_code === '00045' &&
+        s.primary === 'Primary' &&
+        s.unit_of_measure === 'in' &&
+        s.computation_period_identifier === 'Points' &&
+        s.computation_identifier === 'Decumulated' &&
+        /^[a-f0-9]{32}$/i.test(s.id) &&
+        /^USGS-\d+$/.test(s.monitoring_location_id) &&
+        Date.parse(s.end) >= Date.now() - 48 * HOUR * 1000
+    )
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 3);
+  if (!candidates.length) return null;
+  const start = new Date(Date.now() - 26 * HOUR * 1000).toISOString().split('.')[0] + 'Z';
+  const result = await httpClient.get(USGS + '/continuous/items', {
+    ...options,
+    params: {
+      f: 'json',
+      time_series_id: candidates.map((s) => s.id).join(','),
+      datetime: start + '/..',
+      limit: 1200
+    }
+  });
+  const rows = result.data.features.map((feature) => feature.properties);
+  for (const series of candidates) {
+    const observation = usgsTotal(series, rows);
+    if (observation) return observation;
+  }
+  return null;
+}
+
+export async function fetchRainGauge({ coord, sys }) {
+  if (sys.country !== 'US' || !Number.isFinite(coord?.lat) || !Number.isFinite(coord.lon))
+    return null;
+  // Gauge requests are optional. Share one deadline and never retry them.
+  const options = {
+    timeout: 2000,
+    signal: AbortSignal.timeout(3000),
+    'axios-retry': { retries: 0 }
+  };
+  const { lat, lon } = coord;
+  if (lat >= 37.63 && lat <= 38.14 && lon >= -122.47 && lon <= -121.5) {
+    const gauge = await countyGauge(coord, options).catch(() => null);
+    if (gauge) return gauge;
+  }
+  return usgsGauge(coord, options).catch(() => null);
+}

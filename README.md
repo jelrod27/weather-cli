@@ -109,15 +109,36 @@ conditions, today's high and low, and the highest hourly chance of precipitation
 remaining today. The time range covers the forecast hour. Precipitation can
 begin at any point in that hour.
 
-When rain has fallen, `Rain 24h` shows the estimated total over the 24 hours
-ending at the displayed local time. It sums 96 consecutive 15-minute intervals
-of rain and showers from [Open-Meteo](https://open-meteo.com/en/docs).
-Snow is excluded. The estimate can differ from a nearby rain gauge. Fahrenheit
-uses inches and Celsius uses millimeters. Alerts leave this line visible.
+When rain has fallen, the brief shows a rolling 24-hour total, its source
+and the local time the period ended. A San Ramon example looks like this.
 
-The brief omits this line for dry days or incomplete data. In `--json`,
-`rainfall24h` includes `amount`, `unit`, `end` (Unix seconds), and `estimated`.
-A dry period has a zero amount. Missing or invalid data gives `null`.
+```text
+Rain 24h  1.87 in
+Source    Danville Library · Contra Costa County
+Observed  9:42 AM PST
+```
+
+For U.S. locations, the brief looks for a gauge within 10 km (6.2 miles)
+with a report no more than 90 minutes old. It checks
+[Contra Costa County RainMap](https://www.ccflood.us/rainmap.html) first
+in the county's area, then checks up to three nearby
+[USGS precipitation gauges](https://api.waterdata.usgs.gov/docs/ogcapi/).
+The county publishes a 24-hour total. USGS readings must cover the full day
+at regular intervals. Gauge totals represent conditions at that station
+and can include melted snow.
+
+If no qualifying gauge is available, including outside the U.S., the brief
+labels the total `(estimated)` and shows `Source    Open-Meteo` and a
+`Through` time. This estimate sums 96 consecutive 15-minute intervals of
+rain and showers from [Open-Meteo](https://open-meteo.com/en/docs).
+It excludes snow and can change as the model updates.
+
+Fahrenheit uses inches and Celsius uses millimeters. Alerts leave the total
+visible. The brief omits these lines for dry days or incomplete data.
+In `--json`, `rainfall24h` includes `amount`, `unit`, `end` (Unix seconds),
+`estimated` and `source`. Gauge observations also include `station`,
+`stationId` and `distanceKm`. A dry period has a zero amount. Missing or
+invalid data gives `null`.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-brief.gif" alt="weather brief Melbourne showing light drizzle, a 78% precipitation chance from 3 PM to 4 PM and an outdoor window from 7 PM to 8 PM" width="542">

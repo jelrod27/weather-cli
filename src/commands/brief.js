@@ -86,7 +86,7 @@ export function isToday({ timezone, current }) {
   return day.format(current.dt * 1000) === day.format(Date.now());
 }
 
-export function buildBrief(report) {
+export function buildBrief(report, gauge = null) {
   const { current, displayUnit, timezone, forecast, alerts } = report;
   const timeZone = forecastTimeZone(timezone);
   const now = Math.floor(Date.now() / 1000);
@@ -115,13 +115,19 @@ export function buildBrief(report) {
     end: peak.end
   };
   const inches = displayUnit === 'fahrenheit';
-  const mm = current.rain_24h_mm;
+  const mm = gauge?.mm ?? current.rain_24h_mm;
   const rainfall24h = Number.isFinite(mm)
     ? {
-        amount: inches ? Number((mm / 25.4).toFixed(5)) : mm,
+        amount: inches ? Number((mm / 25.4).toFixed(5)) : Number(mm.toFixed(3)),
         unit: inches ? 'in' : 'mm',
-        end: current.dt,
-        estimated: true
+        end: gauge?.end ?? current.dt,
+        estimated: !gauge,
+        source: gauge?.source ?? 'Open-Meteo',
+        ...(gauge && {
+          station: gauge.station,
+          stationId: gauge.stationId,
+          distanceKm: Number(gauge.distanceKm.toFixed(2))
+        })
       }
     : null;
   const outdoors = alerts.length ? null : bestWindow(hours, now, report);
@@ -158,11 +164,25 @@ export function formatBrief(brief) {
   const interval = peak?.probability ? ' from ' + time(peak.start) + ' to ' + time(peak.end) : '';
   lines.push('Precip    ' + chance + interval);
   if (brief.rainfall24h?.amount > 0) {
-    const { amount, unit, end } = brief.rainfall24h;
+    const { amount, unit, end, estimated, source, station } = brief.rainfall24h;
     const precision = unit === 'in' ? 2 : 1;
     const minimum = 10 ** -precision;
     const value = amount < minimum ? '<' + minimum : amount.toFixed(precision);
-    lines.push(`Rain 24h  ${value} ${unit} (est. through ${time(end)})`);
+    const cutoff = new Date(end * 1000);
+    const timeZone = brief.timeZone;
+    const earlierDay = cutoff.toLocaleDateString('en-CA', { timeZone }) !== brief.date;
+    const localTime = cutoff.toLocaleTimeString('en-US', {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+      ...(earlierDay && { weekday: 'short' })
+    });
+    lines.push(
+      `Rain 24h  ${value} ${unit}${estimated ? ' (estimated)' : ''}`,
+      'Source    ' + (station ? station + ' · ' + source : source),
+      (estimated ? 'Through   ' : 'Observed  ') + localTime
+    );
   }
   if (brief.outdoors) {
     lines.push(
