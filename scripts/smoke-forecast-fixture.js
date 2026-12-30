@@ -40,6 +40,9 @@ axios.defaults.adapter = async ({ url, params }) => {
       };
     case 'https://air-quality-api.open-meteo.com/v1/air-quality':
       return { data: { current: { us_aqi: 20 } } };
+    case 'https://www.ccflood.us/txt/current_data.csv':
+      return { data: '' };
+    case 'https://api.waterdata.usgs.gov/ogcapi/v1/collections/time-series-metadata/items':
     case 'https://api.weather.gov/alerts/active':
       return { data: { features: [] } };
     default:

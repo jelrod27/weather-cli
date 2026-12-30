@@ -21,6 +21,7 @@ const cleanup = await vi.hoisted(async () => {
 const hour = (h) => Date.UTC(2026, 11, 29, h + 8) / 1000;
 let forecast;
 let alerts;
+let rainMap;
 
 function brief(...args) {
   return runBrief('San', 'Ramon', 'CA', ...args);
@@ -47,6 +48,7 @@ describe('weather brief', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(Date, 'now').mockReturnValue(hour(9) * 1000);
     alerts = [];
+    rainMap = null;
     forecast = {
       timezone: 'America/Los_Angeles',
       current: { time: hour(9), temperature_2m: 54, weather_code: 2 },
@@ -65,6 +67,7 @@ describe('weather brief', () => {
       }
     };
     http.get.mockImplementation(async (url) => {
+      if (url.includes('ccflood.us')) return { data: rainMap };
       if (url.includes('geocoding'))
         return {
           data: {
@@ -105,6 +108,77 @@ describe('weather brief', () => {
     expect(output).toContain('light jacket');
   });
 
+  it('prefers the nearest reporting gauge, even with a cached model forecast', async () => {
+    forecast.minutely_15 = rainHistory();
+    rainMap = [
+      'gage_station,report_time,poll_time,id',
+      'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,34',
+      'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,54',
+      'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
+      'gage_rain,12/29/2026 08:45:00,37.815933,-122.062450,34,Rocky Ridge,Inch,2.00',
+      'gage_rain,12/29/2026 08:45:00,37.738100,-121.994800,54,Wiedemann Hill,Inch,1.33'
+    ].join('\n');
+    const program = new Command();
+    registerAll(program);
+    await program.parseAsync(['now', 'San Ramon CA', '--json'], { from: 'user' });
+    http.get.mockClear();
+    const text = await brief();
+    expect(text).toContain('Rain 24h  1.33 in');
+    expect(text).toContain('Source    Wiedemann Hill · Contra Costa County');
+    expect(text).toContain('Observed  8:45 AM PST');
+    expect(http.get).toHaveBeenCalledTimes(1);
+    http.get.mockClear();
+    const result = JSON.parse(await brief('--json'));
+    expect(result.rainfall24h).toMatchObject({
+      amount: 1.33,
+      unit: 'in',
+      end: hour(9) - 900,
+      estimated: false,
+      source: 'Contra Costa County',
+      station: 'Wiedemann Hill'
+    });
+    expect(http.get).not.toHaveBeenCalled();
+  });
+
+  it('honors a dry gauge and refreshes it when stale even on a forecast cache hit', async () => {
+    forecast.minutely_15 = rainHistory();
+    forecast.minutely_15.rain[50] = 25.4;
+    rainMap = [
+      'gage_station,poll_time,id',
+      'gage_station,12/29/2026 07:40:00,31',
+      'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
+      'gage_rain,12/29/2026 07:55:00,37.82,-122.00,31,Danville Library,Inch,0.00'
+    ].join('\n');
+    expect(await brief()).not.toContain('Rain 24h');
+    expect(JSON.parse(await brief('--json')).rainfall24h).toMatchObject({
+      estimated: false,
+      amount: 0,
+      stationId: '31'
+    });
+    vi.mocked(Date.now).mockReturnValue((hour(9) + 20 * 60) * 1000);
+    expect(JSON.parse(await brief('--json')).rainfall24h).toMatchObject({
+      estimated: true,
+      amount: 1,
+      source: 'Open-Meteo',
+      end: hour(9)
+    });
+    expect(http.get.mock.calls.filter(([url]) => url.endsWith('/forecast'))).toHaveLength(1);
+  });
+
+  it('shows a prior-day observation in metric units without model history', async () => {
+    vi.mocked(Date.now).mockReturnValue(hour(0) * 1000);
+    forecast.current.time = hour(0);
+    rainMap = [
+      'gage_station,poll_time,id',
+      'gage_station,12/28/2026 23:40:00,31',
+      'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
+      'gage_rain,12/28/2026 23:50:00,37.82,-122.00,31,Danville Library,Inch,1.50'
+    ].join('\n');
+    const text = await brief('--celsius');
+    expect(text).toContain('Rain 24h  38.1 mm');
+    expect(text).toMatch(/Observed  Mon.*11:50 PM PST/);
+  });
+
   it('shows 24 hours of rain and showers across midnight even during alerts', async () => {
     const history = rainHistory();
     history.rain[0] = 20;
@@ -114,7 +188,9 @@ describe('weather brief', () => {
 
     const text = await brief();
     expect(text).toContain('Flood Watch');
-    expect(text).toContain('Rain 24h  1.00 in (est. through 9 AM)');
+    expect(text).toContain('Rain 24h  1.00 in (estimated)');
+    expect(text).toContain('Source    Open-Meteo');
+    expect(text).toContain('Through   9:00 AM PST');
     expect(text).not.toContain('Outdoors');
 
     const summary = JSON.parse(await brief('--json'));
@@ -122,7 +198,8 @@ describe('weather brief', () => {
       amount: 1,
       unit: 'in',
       end: hour(9),
-      estimated: true
+      estimated: true,
+      source: 'Open-Meteo'
     });
   });
 

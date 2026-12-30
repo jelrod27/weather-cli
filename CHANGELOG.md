@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `weather brief` prefers recent nearby U.S. rain gauges, shows the station and local observation time, and labels Open-Meteo estimates when a gauge is unavailable.
+
+## [0.6.1] - 2026-12-30
+
 ### Added
 
 - `weather brief` reports estimated rainfall for the previous 24 hours when rain has fallen. JSON distinguishes a dry period from incomplete history.

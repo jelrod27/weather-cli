@@ -3,6 +3,7 @@ import inquirer from 'inquirer';
 import boxen from 'boxen';
 import { getWeather, getWeatherByCoords } from '../weather.js';
 import {
+  cachedRainGauge,
   getCachedWeather,
   setCachedWeather,
   cleanExpiredCache,
@@ -29,6 +30,7 @@ import { WeatherError, mapErrorToExitCode } from '../utils/errors.js';
 import { parseLocation } from '../utils/locationParser.js';
 import { convertTemperature } from '../units.js';
 import { parseCoordinatePair, parseWatchInterval } from '../utils/validators.js';
+import { fetchRainGauge, isFreshGauge } from '../api/rainGauges.js';
 import { buildBrief, formatBrief, isToday } from './brief.js';
 import { runStatus } from './status.js';
 import { geocode } from '../api/openmeteo.js';
@@ -334,7 +336,16 @@ function registerAll(program) {
     const location = await resolveLocation(locationWords);
     const units = processTemperatureOptions(options);
     const data = await fetchWithCache(location, units, { quiet: true, acceptCached: isToday });
-    const brief = buildBrief(data);
+    const gauge =
+      data.current.sys.country === 'US'
+        ? await cachedRainGauge(
+            location,
+            units || 'auto',
+            () => fetchRainGauge(data.current),
+            isFreshGauge
+          )
+        : null;
+    const brief = buildBrief(data, gauge);
     console.log(options.json ? JSON.stringify(brief, null, 2) : formatBrief(brief));
   });
 

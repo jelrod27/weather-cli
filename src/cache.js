@@ -201,6 +201,33 @@ async function setCachedWeather(location, units, data) {
   });
 }
 
+// Keep the optional gauge lookup beside the forecast. A brief can reuse a
+// report fetched by another command without extending its original lifetime.
+export async function cachedRainGauge(location, units, fetchGauge, isRecent) {
+  const key = `${location}-${units}`;
+  const entry = (await loadCache())[key];
+  const previous = entry?.rainGauge;
+  const now = Date.now();
+  if (
+    previous &&
+    now >= previous.checkedAt &&
+    now - previous.checkedAt < DEFAULT_CACHE_EXPIRY &&
+    (!previous.observation || isRecent(previous.observation))
+  ) {
+    return previous.observation;
+  }
+  const observation = await fetchGauge();
+  if (entry) {
+    await mergeAndSaveCache((cache) => {
+      if (cache[key]?.timestamp === entry.timestamp) {
+        cache[key].rainGauge = { checkedAt: now, observation };
+      }
+      return cache;
+    });
+  }
+  return observation;
+}
+
 // Clean expired cache entries
 async function cleanExpiredCache() {
   let cleaned = 0;
