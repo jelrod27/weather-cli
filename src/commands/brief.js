@@ -114,6 +114,16 @@ export function buildBrief(report) {
     start: peak.end - HOUR,
     end: peak.end
   };
+  const inches = displayUnit === 'fahrenheit';
+  const mm = current.rain_24h_mm;
+  const rainfall24h = Number.isFinite(mm)
+    ? {
+        amount: inches ? Number((mm / 25.4).toFixed(5)) : mm,
+        unit: inches ? 'in' : 'mm',
+        end: current.dt,
+        estimated: true
+      }
+    : null;
   const outdoors = alerts.length ? null : bestWindow(hours, now, report);
   return {
     location: [current.name, current.sys.country].filter(Boolean).join(', '),
@@ -122,6 +132,7 @@ export function buildBrief(report) {
     timeZone,
     displayUnit,
     precipitation,
+    rainfall24h,
     outdoors,
     alerts: alerts.map((alert) => alert.event || alert.headline),
     temperature,
@@ -146,6 +157,13 @@ export function formatBrief(brief) {
   const chance = peak ? peak.probability + '%' : 'Unavailable';
   const interval = peak?.probability ? ' from ' + time(peak.start) + ' to ' + time(peak.end) : '';
   lines.push('Precip    ' + chance + interval);
+  if (brief.rainfall24h?.amount > 0) {
+    const { amount, unit, end } = brief.rainfall24h;
+    const precision = unit === 'in' ? 2 : 1;
+    const minimum = 10 ** -precision;
+    const value = amount < minimum ? '<' + minimum : amount.toFixed(precision);
+    lines.push(`Rain 24h  ${value} ${unit} (est. through ${time(end)})`);
+  }
   if (brief.outdoors) {
     lines.push(
       'Outdoors  ' + chalk.green(time(brief.outdoors.start) + ' – ' + time(brief.outdoors.end))

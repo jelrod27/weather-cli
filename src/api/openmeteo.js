@@ -61,6 +61,13 @@ export async function fetchForecast(lat, lon, { tempUnit, windUnit, includeMinut
     params.minutely_15 = 'precipitation';
     // Include the current quarter-hour and the next four accumulation endpoints.
     params.forecast_minutely_15 = 5;
+  } else {
+    // Each value covers the preceding 15 minutes. The current endpoint plus
+    // 95 past endpoints cover 24 hours without moving the hourly/daily series.
+    params.minutely_15 = 'rain,showers';
+    params.precipitation_unit = 'mm';
+    params.past_minutely_15 = 95;
+    params.forecast_minutely_15 = 1;
   }
 
   const res = await httpClient.get(FORECAST_URL, { params });

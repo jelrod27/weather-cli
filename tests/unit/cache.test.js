@@ -97,7 +97,7 @@ describe('loadCache', () => {
 
   it('returns parsed cache object when file exists', async () => {
     const cachedData = {
-      'London-auto': { data: { temp: 20 }, timestamp: Date.now(), schemaVersion: 6 }
+      'London-auto': { data: { temp: 20 }, timestamp: Date.now(), schemaVersion: 7 }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(cachedData));
 
@@ -130,7 +130,7 @@ describe('saveCache (atomic write)', () => {
     fs.rename.mockResolvedValue();
 
     const cache = {
-      'London-auto': { data: { temp: 20 }, timestamp: Date.now(), schemaVersion: 6 }
+      'London-auto': { data: { temp: 20 }, timestamp: Date.now(), schemaVersion: 7 }
     };
     await saveCache(cache);
 
@@ -185,7 +185,7 @@ describe('getCachedWeather', () => {
       'London-auto': {
         data: { current: { temp: 20 } },
         timestamp: Date.now() - 5 * 60 * 1000, // 5 minutes ago
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(cachedData));
@@ -199,7 +199,7 @@ describe('getCachedWeather', () => {
       'London-auto': {
         data: { current: { temp: 20 } },
         timestamp: Date.now() - 60 * 60 * 1000, // 1 hour ago (expired)
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(cachedData));
@@ -250,6 +250,15 @@ describe('getCachedWeather', () => {
     expect(await getCachedWeather('Salt Lake City', 'imperial')).toBeNull();
   });
 
+  it('refreshes reports cached before 24-hour rainfall was available', async () => {
+    fs.readFile.mockResolvedValue(
+      JSON.stringify({
+        'London-auto': { data: { current: {} }, timestamp: Date.now(), schemaVersion: 6 }
+      })
+    );
+    expect(await getCachedWeather('London', 'auto')).toBeNull();
+  });
+
   it('returns null when no cache entry exists', async () => {
     fs.readFile.mockResolvedValue('{}');
 
@@ -286,7 +295,7 @@ describe('setCachedWeather', () => {
     const parsed = JSON.parse(writtenContent);
     expect(parsed['London-auto']).toBeDefined();
     expect(parsed['London-auto'].data).toEqual({ current: { temp: 20 } });
-    expect(parsed['London-auto'].schemaVersion).toBe(6);
+    expect(parsed['London-auto'].schemaVersion).toBe(7);
   });
 
   it('merges with on-disk cache rather than replacing it', async () => {
@@ -295,7 +304,7 @@ describe('setCachedWeather', () => {
       'Paris-auto': {
         data: { current: { temp: 18 } },
         timestamp: Date.now(),
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(diskCache));
@@ -318,7 +327,7 @@ describe('setCachedWeather', () => {
       fullCache[`City${i}-auto`] = {
         data: { temp: i },
         timestamp: Date.now() - i * 1000, // staggered timestamps
-        schemaVersion: 6
+        schemaVersion: 7
       };
     }
     fs.readFile.mockResolvedValue(JSON.stringify(fullCache));
@@ -443,7 +452,7 @@ describe('LRU eviction across invocations', () => {
         data: { temp: i },
         timestamp: now - (100 - i) * 60 * 1000,
         lastAccessed: now - (100 - i) * 60 * 1000,
-        schemaVersion: 6
+        schemaVersion: 7
       };
     }
     fs.readFile.mockResolvedValue(JSON.stringify(fullCache));
@@ -470,7 +479,7 @@ describe('LRU eviction across invocations', () => {
       data: { temp: 0 },
       timestamp: now - 200 * 60 * 1000, // inserted 200 min ago
       lastAccessed: now - 1 * 60 * 1000, // accessed 1 min ago
-      schemaVersion: 6
+      schemaVersion: 7
     };
 
     // City1 was inserted recently (new timestamp) but never re-accessed
@@ -478,7 +487,7 @@ describe('LRU eviction across invocations', () => {
       data: { temp: 1 },
       timestamp: now - 2 * 60 * 1000, // inserted 2 min ago
       lastAccessed: now - 2 * 60 * 1000, // accessed = insertion time (never re-hit)
-      schemaVersion: 6
+      schemaVersion: 7
     };
 
     // Fill up to 100 more entries
@@ -487,7 +496,7 @@ describe('LRU eviction across invocations', () => {
         data: { temp: i },
         timestamp: now - (100 - i) * 60 * 1000,
         lastAccessed: now - 5 * 60 * 1000, // accessed 5 min ago
-        schemaVersion: 6
+        schemaVersion: 7
       };
     }
     fs.readFile.mockResolvedValue(JSON.stringify(fullCache));
@@ -511,7 +520,7 @@ describe('LRU eviction across invocations', () => {
     fullCache['Old-city-auto'] = {
       data: { temp: 0 },
       timestamp: now - 1000 * 60 * 60 * 24 * 6, // 6 days old
-      schemaVersion: 6
+      schemaVersion: 7
       // No lastAccessed — legacy entry
     };
 
@@ -520,7 +529,7 @@ describe('LRU eviction across invocations', () => {
         data: { temp: i },
         timestamp: now - i * 60 * 1000,
         lastAccessed: now - i * 60 * 1000,
-        schemaVersion: 6
+        schemaVersion: 7
       };
     }
     fs.readFile.mockResolvedValue(JSON.stringify(fullCache));
@@ -542,7 +551,7 @@ describe('LRU eviction across invocations', () => {
         data: { current: { temp: 20 } },
         timestamp: now - 10 * 60 * 1000,
         lastAccessed: now - 10 * 60 * 1000, // 10 min ago — past the 5-min threshold
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(cachedData));
@@ -567,7 +576,7 @@ describe('LRU eviction across invocations', () => {
         data: { current: { temp: 20 } },
         timestamp: now - 10 * 60 * 1000,
         lastAccessed: now - 1 * 60 * 1000, // 1 min ago — within the 5-min threshold
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
     fs.readFile.mockResolvedValue(JSON.stringify(cachedData));
@@ -608,7 +617,7 @@ describe('race condition safety', () => {
       'Paris-auto': {
         data: { current: { temp: 18 } },
         timestamp: Date.now(),
-        schemaVersion: 6
+        schemaVersion: 7
       }
     };
 

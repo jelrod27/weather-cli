@@ -109,6 +109,16 @@ conditions, today's high and low, and the highest hourly chance of precipitation
 remaining today. The time range covers the forecast hour. Precipitation can
 begin at any point in that hour.
 
+When rain has fallen, `Rain 24h` shows the estimated total over the 24 hours
+ending at the displayed local time. It sums 96 consecutive 15-minute intervals
+of rain and showers from [Open-Meteo](https://open-meteo.com/en/docs).
+Snow is excluded. The estimate can differ from a nearby rain gauge. Fahrenheit
+uses inches and Celsius uses millimeters. Alerts leave this line visible.
+
+The brief omits this line for dry days or incomplete data. In `--json`,
+`rainfall24h` includes `amount`, `unit`, `end` (Unix seconds), and `estimated`.
+A dry period has a zero amount. Missing or invalid data gives `null`.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-brief.gif" alt="weather brief Melbourne showing light drizzle, a 78% precipitation chance from 3 PM to 4 PM and an outdoor window from 7 PM to 8 PM" width="542">
 </p>

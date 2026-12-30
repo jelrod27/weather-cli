@@ -32,6 +32,18 @@ describe('fetchForecast request contract', () => {
     );
   });
 
+  it('requests the 96 completed rain intervals without shifting the daily forecast', async () => {
+    await fetchForecast(37.78, -121.98, { tempUnit: 'fahrenheit', windUnit: 'mph' });
+    const { params } = get.mock.calls[0][1];
+    expect(params).toMatchObject({
+      minutely_15: 'rain,showers',
+      precipitation_unit: 'mm',
+      past_minutely_15: 95,
+      forecast_minutely_15: 1
+    });
+    expect(params).not.toHaveProperty('past_days');
+  });
+
   it('anchors the radar series to the current quarter-hour', async () => {
     await fetchForecast(51.5, -0.12, {
       tempUnit: 'celsius',

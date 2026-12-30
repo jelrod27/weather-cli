@@ -26,6 +26,14 @@ function brief(...args) {
   return runBrief('San', 'Ramon', 'CA', ...args);
 }
 
+function rainHistory() {
+  return {
+    time: Array.from({ length: 96 }, (_, i) => hour(9) - (95 - i) * 900),
+    rain: Array(96).fill(0),
+    showers: Array(96).fill(0)
+  };
+}
+
 async function runBrief(...args) {
   console.log.mockClear();
   const program = new Command().name('weather').exitOverride();
@@ -95,6 +103,86 @@ describe('weather brief', () => {
     expect(output).toContain('High 61°F');
     expect(output).toContain('Low 43°F');
     expect(output).toContain('light jacket');
+  });
+
+  it('shows 24 hours of rain and showers across midnight even during alerts', async () => {
+    const history = rainHistory();
+    history.rain[0] = 20;
+    history.showers[95] = 5.4;
+    forecast.minutely_15 = history;
+    alerts = [{ properties: { event: 'Flood Watch' } }];
+
+    const text = await brief();
+    expect(text).toContain('Flood Watch');
+    expect(text).toContain('Rain 24h  1.00 in (est. through 9 AM)');
+    expect(text).not.toContain('Outdoors');
+
+    const summary = JSON.parse(await brief('--json'));
+    expect(summary.rainfall24h).toEqual({
+      amount: 1,
+      unit: 'in',
+      end: hour(9),
+      estimated: true
+    });
+  });
+
+  it('shows metric rain independently of a dry forecast and includes showers', async () => {
+    const history = rainHistory();
+    history.showers[50] = 7.5;
+    forecast.minutely_15 = history;
+    forecast.hourly.precipitation_probability.fill(0);
+    expect(await brief('--celsius')).toContain('Rain 24h  7.5 mm');
+    expect(JSON.parse(await brief('--celsius', '--json')).rainfall24h.amount).toBe(7.5);
+  });
+
+  it('keeps a dry past day out of text, even with snow or rain forecast', async () => {
+    forecast.minutely_15 = { ...rainHistory(), snowfall: Array(96).fill(1) };
+    forecast.hourly.precipitation_probability[17] = 85;
+    const output = await brief();
+    expect(output).not.toContain('Rain 24h');
+    expect(output).toContain('Bring an umbrella');
+    expect(JSON.parse(await brief('--json')).rainfall24h.amount).toBe(0);
+  });
+
+  it('shows a trace of rainfall without rounding it down to zero', async () => {
+    forecast.minutely_15 = rainHistory();
+    forecast.minutely_15.rain[75] = 0.1;
+    expect(await brief()).toContain('Rain 24h  <0.01 in');
+  });
+
+  it.each([
+    ['incomplete', (history) => history.time.shift()],
+    [
+      'missing',
+      (history) => {
+        history.rain[25] = null;
+      }
+    ],
+    [
+      'negative',
+      (history) => {
+        history.showers[7] = -1;
+      }
+    ],
+    [
+      'duplicate',
+      (history) => {
+        history.time[15] = history.time[14];
+      }
+    ],
+    [
+      'future',
+      (history) => {
+        history.time[95] += 900;
+      }
+    ]
+  ])('omits a total for %s samples instead of showing a partial sum', async (_, change) => {
+    const history = rainHistory();
+    history.rain[0] = 2;
+    change(history);
+    forecast.minutely_15 = history;
+    expect(await brief()).not.toContain('Rain 24h');
+    expect(JSON.parse(await brief('--json')).rainfall24h).toBeNull();
   });
 
   it('uses the configured location when no city is supplied', async () => {
