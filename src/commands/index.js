@@ -3,7 +3,7 @@ import inquirer from 'inquirer';
 import boxen from 'boxen';
 import { getWeather, getWeatherByCoords } from '../weather.js';
 import {
-  cachedRainGauge,
+  cachedRainGauges,
   getCachedWeather,
   setCachedWeather,
   cleanExpiredCache,
@@ -22,6 +22,9 @@ import {
   getDefaultUnits,
   setDefaultLocation,
   setDefaultUnits,
+  getDefaultGauge,
+  setDefaultGauge,
+  parseGaugeChoice,
   getCacheTtl,
   setCacheTtl,
   getAsciiConfig
@@ -30,7 +33,8 @@ import { WeatherError, mapErrorToExitCode } from '../utils/errors.js';
 import { parseLocation } from '../utils/locationParser.js';
 import { convertTemperature } from '../units.js';
 import { parseCoordinatePair, parseWatchInterval } from '../utils/validators.js';
-import { fetchRainGauge, isFreshGauge } from '../api/rainGauges.js';
+import { listGauges } from './briefRain.js';
+import { fetchRainGauges, isFreshGauge } from '../api/rainGauges.js';
 import { buildBrief, formatBrief, isToday } from './brief.js';
 import { runStatus } from './status.js';
 import { geocode } from '../api/openmeteo.js';
@@ -330,22 +334,32 @@ function registerAll(program) {
   withUnitOptions(
     program
       .command('brief [location...]')
-      .description('Summarize today and suggest a time outdoors'),
+      .description('Summarize today and suggest a time outdoors')
+      .option(
+        '--gauge <choice>',
+        'Use nearest, weighted, or a station ID for this brief',
+        parseGaugeChoice
+      )
+      .option('--list-gauges', 'List nearby station IDs, distances and 24-hour totals'),
     'Output the daily brief as JSON'
   ).action(async (locationWords, options) => {
     const location = await resolveLocation(locationWords);
     const units = processTemperatureOptions(options);
     const data = await fetchWithCache(location, units, { quiet: true, acceptCached: isToday });
-    const gauge =
+    const gauges =
       data.current.sys.country === 'US'
-        ? await cachedRainGauge(
+        ? await cachedRainGauges(
             location,
             units || 'auto',
-            () => fetchRainGauge(data.current),
+            () => fetchRainGauges(data.current),
             isFreshGauge
           )
-        : null;
-    const brief = buildBrief(data, gauge);
+        : [];
+    const brief = buildBrief(data, gauges, options.gauge ?? (await getDefaultGauge()));
+    if (options.listGauges) {
+      console.log(listGauges(gauges, brief, options.json));
+      return;
+    }
     console.log(options.json ? JSON.stringify(brief, null, 2) : formatBrief(brief));
   });
 
@@ -449,7 +463,17 @@ function registerAll(program) {
   program
     .command('config')
     .description('Configure default settings')
-    .action(async () => {
+    .option(
+      '--gauge <choice>',
+      'Save nearest (default), weighted, or a station ID for weather brief',
+      parseGaugeChoice
+    )
+    .action(async (options) => {
+      if (options.gauge) {
+        await setDefaultGauge(options.gauge);
+        console.log('Saved rain gauge preference: ' + options.gauge);
+        return;
+      }
       const currentTtl = await getCacheTtl();
       const answers = await inquirer.prompt([
         {
