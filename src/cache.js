@@ -18,6 +18,8 @@ const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
 // Version 7 adds a rolling 24-hour rain estimate to current conditions.
 // Bump when the cached `data` shape changes. Old entries are discarded on read.
 const CACHE_SCHEMA_VERSION = 7;
+// Refresh only gauge metadata when upgrading from numeric USGS labels.
+const GAUGE_CACHE_VERSION = 2;
 
 // Resolve the effective cache TTL from config, falling back to the default.
 // Config value `cacheTtl` is in minutes. Clamped to [1, 1440] (1 min to 24h).
@@ -210,7 +212,8 @@ export async function cachedRainGauges(location, units, fetchGauges, isRecent) {
   const previous = entry?.rainGauges;
   const now = Date.now();
   if (
-    Array.isArray(previous?.observations) &&
+    previous?.version === GAUGE_CACHE_VERSION &&
+    Array.isArray(previous.observations) &&
     now >= previous.checkedAt &&
     now - previous.checkedAt < DEFAULT_CACHE_EXPIRY &&
     previous.observations.every(isRecent)
@@ -221,7 +224,7 @@ export async function cachedRainGauges(location, units, fetchGauges, isRecent) {
   if (entry) {
     await mergeAndSaveCache((cache) => {
       if (cache[key]?.timestamp === entry.timestamp) {
-        cache[key].rainGauges = { checkedAt: now, observations };
+        cache[key].rainGauges = { version: GAUGE_CACHE_VERSION, checkedAt: now, observations };
       }
       return cache;
     });

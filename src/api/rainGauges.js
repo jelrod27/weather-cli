@@ -138,10 +138,59 @@ function usgsTotal(series, rows) {
     mm: inches * 25.4,
     end,
     source: 'USGS',
-    station: 'Gauge ' + stationId.slice(5),
+    station: stationId,
     stationId,
     distanceKm: series.distanceKm
   };
+}
+
+function stationName({ monitoring_location_name: value, state_code: state }) {
+  if (typeof value !== 'string') return '';
+  const name = stripControlChars(value, { maxLength: 120 }).replace(/\s+/g, ' ');
+  // Hawaiian rain gauges often include a network number, elevation and
+  // island suffix. Keep the place and identifying qualifiers such as No. 1.
+  if (state === '15') {
+    return name
+      .replace(/^\d+\.\d+ /, '')
+      .replace(/, (?:Oahu, )?HI$/i, '')
+      .replace(/(No\. \d+) at alt [\d,]+ ft$/i, '$1')
+      .replace(/ RG\b/g, '')
+      .replace(/^N\. /, 'North ')
+      .replace(/^S\. /, 'South ')
+      .replace(/^E\. /, 'East ')
+      .replace(/^W\. /, 'West ')
+      .replace(/ at tunnel$/, ' at Tunnel')
+      .trim();
+  }
+  return name;
+}
+
+async function usgsStationNames(candidates, options) {
+  const ids = [...new Set(candidates.map((s) => s.monitoring_location_id))];
+  const names = new Map();
+  // Limit URL length and request only the fields needed for display.
+  for (let i = 0; i < ids.length && !options.signal.aborted; i += 50) {
+    const batch = ids.slice(i, i + 50);
+    const result = await httpClient
+      .get(USGS + '/monitoring-locations/items', {
+        ...options,
+        params: {
+          f: 'json',
+          id: batch.join(','),
+          properties: 'id,monitoring_location_name,state_code',
+          limit: batch.length
+        }
+      })
+      .catch(() => null);
+    if (!Array.isArray(result?.data?.features)) break;
+    for (const feature of result.data.features) {
+      const site = feature?.properties;
+      if (!site || !batch.includes(site.id)) continue;
+      const name = stationName(site);
+      if (name) names.set(site.id, name);
+    }
+  }
+  return names;
 }
 
 async function usgsGauges(origin, options) {
@@ -179,6 +228,8 @@ async function usgsGauges(origin, options) {
         Date.parse(s.end) >= Date.now() - 48 * HOUR * 1000
     )
     .sort((a, b) => a.distanceKm - b.distanceKm);
+  // Resolve labels alongside the readings under the same deadline.
+  const namesPromise = usgsStationNames(candidates, options);
   const start = new Date(Date.now() - 26 * HOUR * 1000).toISOString().split('.')[0] + 'Z';
   // Three 5-minute series fit within the response size limit. Keep completed
   // batches if a later request times out or fails.
@@ -202,6 +253,10 @@ async function usgsGauges(origin, options) {
       const observation = usgsTotal(series, rows);
       if (observation) gauges.push(observation);
     }
+  }
+  const names = await namesPromise;
+  for (const gauge of gauges) {
+    gauge.station = names.get(gauge.stationId) ?? gauge.stationId;
   }
   return gauges;
 }

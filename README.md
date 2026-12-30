@@ -136,7 +136,9 @@ weather config --gauge nearest      # restore the default
 ```
 
 Use `--gauge` on `brief` to override the saved choice for one run. Use the
-exact ID from the list, including the `USGS-` prefix for USGS stations. If a
+exact ID from the list, including the `USGS-` prefix for USGS stations.
+The brief uses USGS station names where available and falls back to station
+IDs if a name is missing. The list and JSON output retain the IDs. If a
 preferred station is unavailable or out of range, the brief tells you and
 uses the nearest qualifying gauge. The saved choice stays in place.
 
