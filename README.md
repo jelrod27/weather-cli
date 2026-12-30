@@ -143,8 +143,9 @@ uses the nearest qualifying gauge. The saved choice stays in place.
 Weighted mode uses the closest three reporting stations, or two when only two
 qualify. A gauge twice as close gets twice the weight. A station at the exact
 location or a lone reporting gauge supplies the reading directly. The brief
-shows each gauge's rolling 24-hour total beside its distance. If the periods
-end at different times, each gauge also shows its own observation time.
+shows each gauge's rolling 24-hour total beside its distance. A single footer
+shows the shared source and observation time. When sources or times differ,
+the brief shows those details beside the corresponding gauges.
 
 If no qualifying gauge is available, including outside the U.S., the brief
 labels the total `(estimated)` and shows `Source    Open-Meteo` and a

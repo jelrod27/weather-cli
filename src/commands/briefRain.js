@@ -1,3 +1,5 @@
+import chalk from 'chalk';
+
 // The API returns distinct stations in increasing distance order. Select on
 // unrounded distances and convert units only after computing the total.
 function rainAmount(mm, unit) {
@@ -94,6 +96,36 @@ function totalLabel({ amount, unit }) {
   return value + ' ' + unit;
 }
 
+function weightedLines(rain, brief) {
+  const { stations, end } = rain;
+  const source = stations[0].source;
+  const sharedSource = stations.every((s) => s.source === source);
+  const sharedTime = stations.every((s) => s.end === end);
+  const rows = stations.map((s) => ({
+    name: s.station,
+    distance: distance(s.distanceKm, s.unit),
+    total: totalLabel(s),
+    details: [!sharedSource && s.source, !sharedTime && observationTime(s.end, brief)]
+      .filter(Boolean)
+      .join(' · ')
+  }));
+  // Measure plain text before applying terminal colors.
+  const width = (key) => Math.max(...rows.map((row) => row[key].length));
+  const lines = ['Rain 24h  ' + chalk.bold.cyan(totalLabel(rain)) + ' (weighted)', ''];
+  for (const row of rows) {
+    const name = chalk.white(row.name.padEnd(width('name')));
+    const range = chalk.gray(row.distance.padStart(width('distance')));
+    const total = chalk.white(row.total.padStart(width('total')));
+    const details = row.details ? chalk.gray(' · ' + row.details) : '';
+    lines.push(`  ${name}    ${range}    ${total}${details}`);
+  }
+  const footer = [sharedSource && source, sharedTime && observationTime(end, brief)]
+    .filter(Boolean)
+    .join(' · ');
+  if (footer) lines.push('', '  ' + chalk.gray(footer));
+  return lines;
+}
+
 export function formatRainfall(brief) {
   const {
     rainfall24h: rain,
@@ -105,23 +137,12 @@ export function formatRainfall(brief) {
     lines.push('Gauge     ' + requested + ' unavailable' + (used ? ', ' + fallback[used] : ''));
   }
   if (!rain || rain.amount === 0) return lines;
-  const { end, stations } = rain;
-  const note = stations ? ' (weighted average)' : rain.estimated ? ' (estimated)' : '';
-  lines.push(`Rain 24h  ${totalLabel(rain)}${note}`);
-  if (stations) {
-    const sameEnd = stations.every((s) => s.end === end);
-    stations.forEach((s, i) => {
-      const time = sameEnd ? '' : ' · ' + observationTime(s.end, brief);
-      const label = i === 0 ? 'Sources   ' : '          ';
-      lines.push(`${label}${sourceLabel(s)} · ${totalLabel(s)}${time}`);
-    });
-    if (sameEnd) lines.push('Observed  ' + observationTime(end, brief));
-  } else {
-    lines.push(
-      'Source    ' + (rain.station ? sourceLabel(rain) : rain.source),
-      (rain.estimated ? 'Through   ' : 'Observed  ') + observationTime(end, brief)
-    );
-  }
+  if (rain.stations) return weightedLines(rain, brief);
+  lines.push(
+    'Rain 24h  ' + totalLabel(rain) + (rain.estimated ? ' (estimated)' : ''),
+    'Source    ' + (rain.station ? sourceLabel(rain) : rain.source),
+    (rain.estimated ? 'Through   ' : 'Observed  ') + observationTime(rain.end, brief)
+  );
   return lines;
 }
 
