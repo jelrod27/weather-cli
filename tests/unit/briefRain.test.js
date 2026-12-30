@@ -29,9 +29,9 @@ describe('rainfall selection', () => {
       timeZone: 'America/Los_Angeles',
       date: '2026-07-14'
     });
-    expect(lines[1]).toMatch(/Station 1.*1.00 km away.*9:00 AM PDT/);
-    expect(lines[2]).toMatch(/Station 2.*2.00 km away.*8:45 AM PDT/);
-    expect(lines[3]).toMatch(/Station 3.*3.00 km away.*8:30 AM PDT/);
+    expect(lines[1]).toContain('Station 1 · County · 1.00 km away · 0.0 mm · 9:00 AM PDT');
+    expect(lines[2]).toContain('Station 2 · County · 2.00 km away · 11.0 mm · 8:45 AM PDT');
+    expect(lines[3]).toContain('Station 3 · County · 3.00 km away · 22.0 mm · 8:30 AM PDT');
   });
 
   it('accepts a preferred station outside the closest three', () => {

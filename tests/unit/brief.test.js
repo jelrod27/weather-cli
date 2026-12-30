@@ -157,7 +157,8 @@ describe('weather brief', () => {
     expect(average.rainfall24h.amount).toBeLessThan((1.33 + 2) / 2);
     const text = await brief('--gauge', 'weighted');
     expect(text).toContain('(weighted average)');
-    expect(text.match(/mi away/g)).toHaveLength(2);
+    expect(text).toMatch(/Wiedemann Hill.*mi away · 1\.33 in/);
+    expect(text).toMatch(/Rocky Ridge.*mi away · 2\.00 in/);
     expect(text.match(/8:45 AM PST/g)).toHaveLength(1);
     expect(await brief('--gauge', '34')).toContain('Rain 24h  2.00 in');
     expect(await brief()).toContain('Rain 24h  1.33 in');

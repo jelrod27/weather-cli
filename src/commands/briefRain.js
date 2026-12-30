@@ -112,7 +112,8 @@ export function formatRainfall(brief) {
     const sameEnd = stations.every((s) => s.end === end);
     stations.forEach((s, i) => {
       const time = sameEnd ? '' : ' · ' + observationTime(s.end, brief);
-      lines.push((i === 0 ? 'Sources   ' : '          ') + sourceLabel(s) + time);
+      const label = i === 0 ? 'Sources   ' : '          ';
+      lines.push(`${label}${sourceLabel(s)} · ${totalLabel(s)}${time}`);
     });
     if (sameEnd) lines.push('Observed  ' + observationTime(end, brief));
   } else {
