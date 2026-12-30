@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerAll } from '../../src/commands/index.js';
 import http from '../../src/api/http.js';
-import { setDefaultLocation } from '../../src/config.js';
+import { setDefaultLocation, loadConfig, saveConfig } from '../../src/config.js';
 import { clearCache } from '../../src/cache.js';
 
 vi.mock('../../src/api/http.js', () => ({ default: { get: vi.fn() } }));
@@ -22,6 +22,14 @@ const hour = (h) => Date.UTC(2026, 11, 29, h + 8) / 1000;
 let forecast;
 let alerts;
 let rainMap;
+const nearby = [
+  'gage_station,report_time,poll_time,id',
+  'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,34',
+  'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,54',
+  'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
+  'gage_rain,12/29/2026 08:45:00,37.815933,-122.062450,34,Rocky Ridge,Inch,2.00',
+  'gage_rain,12/29/2026 08:45:00,37.738100,-121.994800,54,Wiedemann Hill,Inch,1.33'
+].join('\n');
 
 function brief(...args) {
   return runBrief('San', 'Ramon', 'CA', ...args);
@@ -95,6 +103,7 @@ describe('weather brief', () => {
 
   afterEach(async () => {
     await clearCache();
+    await saveConfig({});
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
@@ -110,14 +119,7 @@ describe('weather brief', () => {
 
   it('prefers the nearest reporting gauge, even with a cached model forecast', async () => {
     forecast.minutely_15 = rainHistory();
-    rainMap = [
-      'gage_station,report_time,poll_time,id',
-      'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,34',
-      'gage_station,12/29/2026 08:45:00,12/29/2026 08:35:00,54',
-      'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
-      'gage_rain,12/29/2026 08:45:00,37.815933,-122.062450,34,Rocky Ridge,Inch,2.00',
-      'gage_rain,12/29/2026 08:45:00,37.738100,-121.994800,54,Wiedemann Hill,Inch,1.33'
-    ].join('\n');
+    rainMap = nearby;
     const program = new Command();
     registerAll(program);
     await program.parseAsync(['now', 'San Ramon CA', '--json'], { from: 'user' });
@@ -126,7 +128,8 @@ describe('weather brief', () => {
     expect(text).toContain('Rain 24h  1.33 in');
     expect(text).toContain('Source    Wiedemann Hill · Contra Costa County');
     expect(text).toContain('Observed  8:45 AM PST');
-    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(text).toMatch(/Wiedemann Hill · Contra Costa County · [0-9.]+ mi away/);
+    expect(http.get).toHaveBeenCalledTimes(2);
     http.get.mockClear();
     const result = JSON.parse(await brief('--json'));
     expect(result.rainfall24h).toMatchObject({
@@ -137,6 +140,72 @@ describe('weather brief', () => {
       source: 'Contra Costa County',
       station: 'Wiedemann Hill'
     });
+    expect(http.get).not.toHaveBeenCalled();
+  });
+
+  it('lists nearby stations and switches modes against the same cached readings', async () => {
+    rainMap = nearby;
+    const list = JSON.parse(await brief('--list-gauges', '--json'));
+    expect(list.stations.map((s) => s.stationId)).toEqual(['54', '34']);
+    expect(list.stations[0].distanceKm).toBeLessThan(list.stations[1].distanceKm);
+    http.get.mockClear();
+    expect(await brief('--list-gauges')).toMatch(/34  Rocky Ridge.*mi.*2.00 in.*8:45 AM PST/);
+    const average = JSON.parse(await brief('--gauge', 'weighted', '--json'));
+    expect(average.gaugeSelection.used).toBe('weighted');
+    expect(average.rainfall24h.stations).toHaveLength(2);
+    expect(average.rainfall24h.amount).toBeGreaterThan(1.33);
+    expect(average.rainfall24h.amount).toBeLessThan((1.33 + 2) / 2);
+    const text = await brief('--gauge', 'weighted');
+    expect(text).toContain('(weighted average)');
+    expect(text.match(/mi away/g)).toHaveLength(2);
+    expect(text.match(/8:45 AM PST/g)).toHaveLength(1);
+    expect(await brief('--gauge', '34')).toContain('Rain 24h  2.00 in');
+    expect(await brief()).toContain('Rain 24h  1.33 in');
+    expect(http.get).not.toHaveBeenCalled();
+  });
+
+  it('persists station and weighted choices, supports one-off overrides and resets to nearest', async () => {
+    rainMap = nearby;
+    await setDefaultLocation('San Ramon CA');
+    async function configure(choice) {
+      const program = new Command();
+      registerAll(program);
+      await program.parseAsync(['config', '--gauge', choice], { from: 'user' });
+    }
+    await configure('34');
+    expect(await runBrief()).toContain('Source    Rocky Ridge');
+    expect(await runBrief('--gauge', 'nearest')).toContain('Source    Wiedemann Hill');
+    expect(JSON.parse(await runBrief('--json')).gaugeSelection).toEqual({
+      requested: '34',
+      used: 'preferred'
+    });
+    await configure('weighted');
+    expect(await runBrief()).toContain('(weighted average)');
+    await configure('nearest');
+    expect(await runBrief()).toContain('Source    Wiedemann Hill');
+    expect(await loadConfig()).toEqual({ defaultLocation: 'San Ramon CA' });
+  });
+
+  it('reports an unavailable preferred gauge and uses the nearest valid station', async () => {
+    rainMap = nearby;
+    const text = await brief('--gauge', 'USGS-001234');
+    expect(text).toContain('USGS-001234 unavailable, using nearest gauge');
+    expect(text).toContain('Source    Wiedemann Hill');
+  });
+
+  it('reports a missing station when only the model is available', async () => {
+    forecast.minutely_15 = rainHistory();
+    forecast.minutely_15.rain[25] = 25.4;
+    expect(await brief('--gauge', '34')).toContain('34 unavailable, using Open-Meteo');
+    expect(await brief('--list-gauges')).toContain('No recent gauge readings');
+    expect(JSON.parse(await brief('--gauge', 'weighted', '--json')).gaugeSelection.used).toBe(
+      'model'
+    );
+  });
+
+  it('rejects invalid gauge choices before making requests', async () => {
+    http.get.mockClear();
+    await expect(brief('--gauge', 'prefered')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(http.get).not.toHaveBeenCalled();
   });
 
@@ -176,6 +245,7 @@ describe('weather brief', () => {
     ].join('\n');
     const text = await brief('--celsius');
     expect(text).toContain('Rain 24h  38.1 mm');
+    expect(text).toContain('4.78 km away');
     expect(text).toMatch(/Observed  Mon.*11:50 PM PST/);
   });
 

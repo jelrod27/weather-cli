@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import http from '../../src/api/http.js';
-import { fetchRainGauge } from '../../src/api/rainGauges.js';
+import { fetchRainGauges } from '../../src/api/rainGauges.js';
 
 vi.mock('../../src/api/http.js', () => ({ default: { get: vi.fn() } }));
 
@@ -70,10 +70,50 @@ describe('rain gauges', () => {
         ...[2, 3, 4, 5].map((n) => 'gage_station,' + n + ',07/14/2026 08:50:00')
       ].join('\r\n')
     });
-    const observation = await fetchRainGauge(sanRamon);
+    const [observation] = await fetchRainGauges(sanRamon);
     expect(observation).toMatchObject({ station: 'Danville Library', end: now / 1000 - 179 });
     expect(observation.mm).toBeCloseTo(38.1);
-    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('compares both providers by distance and deduplicates county stations', async () => {
+    http.get.mockResolvedValueOnce({
+      data: [
+        'gage_station,id,poll_time',
+        'gage_station,5,07/14/2026 08:50:00',
+        'gage_rain,report_time,latitude,longitude,id,name,rain_units,hour_24',
+        'gage_rain,07/14/2026 08:57:01,37.82,-122.00,5,Library,Inch,1.50',
+        'gage_rain,07/14/2026 08:51:00,37.82,-122.00,5,Library,Inch,1.00'
+      ].join('\n')
+    });
+    const site = series();
+    site.geometry.coordinates = [-121.98, 37.79];
+    mockUsgs([site], readings());
+    const gauges = await fetchRainGauges(sanRamon);
+    expect(gauges.map((g) => g.stationId)).toEqual(['USGS-123', '5']);
+    expect(gauges[1].mm).toBeCloseTo(38.1);
+  });
+
+  it('looks beyond the first three USGS candidates when nearer reports are incomplete', async () => {
+    const sites = ['a', 'b', 'c', 'd'].map((letter, i) => {
+      const site = series(letter.repeat(32), 33.76 + i / 100);
+      site.properties.monitoring_location_id = 'USGS-' + (453 + i);
+      return site;
+    });
+    mockUsgs(sites, []);
+    http.get.mockResolvedValueOnce({ data: { features: readings('d'.repeat(32)) } });
+    expect(await fetchRainGauges(atlanta)).toMatchObject([{ stationId: 'USGS-456' }]);
+    expect(http.get.mock.calls[2][1].params.time_series_id).toBe('d'.repeat(32));
+  });
+
+  it('retains complete stations if the next batch times out', async () => {
+    const sites = [id, otherId, 'c'.repeat(32), 'd'.repeat(32)].map((key, i) =>
+      series(key, 33.76 + i / 100)
+    );
+    mockUsgs(sites, readings());
+    http.get.mockRejectedValueOnce(new Error('timeout'));
+    expect(await fetchRainGauges(atlanta)).toMatchObject([{ stationId: 'USGS-123' }]);
+    expect(http.get).toHaveBeenCalledTimes(3);
   });
 
   it('rejects the repeated Pacific hour when the offset is unknown', async () => {
@@ -86,7 +126,7 @@ describe('rain gauges', () => {
         'gage_rain,11/01/2026 01:10:00,37.82,-122.00,31,Danville Library,Inch,1.50'
       ].join('\n')
     });
-    expect(await fetchRainGauge(sanRamon)).toBeNull();
+    expect(await fetchRainGauges(sanRamon)).toEqual([]);
   });
 
   it('uses a complete USGS series if the county is down, ignoring the preceding increment', async () => {
@@ -94,7 +134,7 @@ describe('rain gauges', () => {
     const site = series();
     site.geometry.coordinates = [-122, 37.78];
     mockUsgs([site], readings());
-    const observation = await fetchRainGauge(sanRamon);
+    const [observation] = await fetchRainGauges(sanRamon);
     expect(observation).toMatchObject({ stationId: 'USGS-123', source: 'USGS', end: now / 1000 });
     expect(observation.mm).toBeCloseTo(0.96 * 25.4);
     expect(http.get.mock.calls[2][1].signal).toBe(http.get.mock.calls[0][1].signal);
@@ -106,7 +146,7 @@ describe('rain gauges', () => {
       row.properties.value = '0.00';
     });
     mockUsgs([series(otherId, 33.8), series()], [...other, ...readings().slice(1)]);
-    expect(await fetchRainGauge(atlanta)).toMatchObject({
+    expect((await fetchRainGauges(atlanta))[0]).toMatchObject({
       stationId: 'USGS-456',
       mm: 0,
       end: now / 1000 - 900
@@ -146,24 +186,24 @@ describe('rain gauges', () => {
     const rows = readings();
     change(rows);
     mockUsgs([series()], rows);
-    expect(await fetchRainGauge(atlanta)).toBeNull();
+    expect(await fetchRainGauges(atlanta)).toEqual([]);
   });
 
   it('does not fetch observations for a distant station or running counter', async () => {
     const counter = series();
     counter.properties.computation_identifier = 'Cumulative';
     mockUsgs([counter, series(otherId, 33.85)], []);
-    expect(await fetchRainGauge(atlanta)).toBeNull();
+    expect(await fetchRainGauges(atlanta)).toEqual([]);
     expect(http.get).toHaveBeenCalledTimes(1);
   });
 
   it('does not query US networks outside the US', async () => {
-    expect(await fetchRainGauge({ ...atlanta, sys: { country: 'CA' } })).toBeNull();
+    expect(await fetchRainGauges({ ...atlanta, sys: { country: 'CA' } })).toEqual([]);
     expect(http.get).not.toHaveBeenCalled();
   });
 
   it('keeps the model fallback available on network errors', async () => {
     http.get.mockRejectedValue(new Error('timeout'));
-    expect(await fetchRainGauge(sanRamon)).toBeNull();
+    expect(await fetchRainGauges(sanRamon)).toEqual([]);
   });
 });

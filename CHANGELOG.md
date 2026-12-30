@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `weather brief --list-gauges` lists local stations. Use `--gauge` with `nearest`, `weighted` or a station ID and save the choice with `weather config --gauge`.
+
+### Changed
+
+- `weather brief` compares stations across both supported networks by default and shows each contributing gauge's distance.
+
+## [0.6.2] - 2026-12-30
+
 ### Changed
 
 - `weather brief` prefers recent nearby U.S. rain gauges, shows the station and local observation time, and labels Open-Meteo estimates when a gauge is unavailable.

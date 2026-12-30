@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { selectRainfall, formatRainfall } from './briefRain.js';
 import { forecastTimeZone, formatTemp } from '../display.js';
 import { wmoToOwm } from '../api/wmoToOwm.js';
 import { convertTemperature } from '../units.js';
@@ -86,7 +87,7 @@ export function isToday({ timezone, current }) {
   return day.format(current.dt * 1000) === day.format(Date.now());
 }
 
-export function buildBrief(report, gauge = null) {
+export function buildBrief(report, gauges = [], requested = 'nearest') {
   const { current, displayUnit, timezone, forecast, alerts } = report;
   const timeZone = forecastTimeZone(timezone);
   const now = Math.floor(Date.now() / 1000);
@@ -114,22 +115,6 @@ export function buildBrief(report, gauge = null) {
     start: peak.end - HOUR,
     end: peak.end
   };
-  const inches = displayUnit === 'fahrenheit';
-  const mm = gauge?.mm ?? current.rain_24h_mm;
-  const rainfall24h = Number.isFinite(mm)
-    ? {
-        amount: inches ? Number((mm / 25.4).toFixed(5)) : Number(mm.toFixed(3)),
-        unit: inches ? 'in' : 'mm',
-        end: gauge?.end ?? current.dt,
-        estimated: !gauge,
-        source: gauge?.source ?? 'Open-Meteo',
-        ...(gauge && {
-          station: gauge.station,
-          stationId: gauge.stationId,
-          distanceKm: Number(gauge.distanceKm.toFixed(2))
-        })
-      }
-    : null;
   const outdoors = alerts.length ? null : bestWindow(hours, now, report);
   return {
     location: [current.name, current.sys.country].filter(Boolean).join(', '),
@@ -138,7 +123,7 @@ export function buildBrief(report, gauge = null) {
     timeZone,
     displayUnit,
     precipitation,
-    rainfall24h,
+    ...selectRainfall(current, displayUnit, gauges, requested),
     outdoors,
     alerts: alerts.map((alert) => alert.event || alert.headline),
     temperature,
@@ -163,27 +148,7 @@ export function formatBrief(brief) {
   const chance = peak ? peak.probability + '%' : 'Unavailable';
   const interval = peak?.probability ? ' from ' + time(peak.start) + ' to ' + time(peak.end) : '';
   lines.push('Precip    ' + chance + interval);
-  if (brief.rainfall24h?.amount > 0) {
-    const { amount, unit, end, estimated, source, station } = brief.rainfall24h;
-    const precision = unit === 'in' ? 2 : 1;
-    const minimum = 10 ** -precision;
-    const value = amount < minimum ? '<' + minimum : amount.toFixed(precision);
-    const cutoff = new Date(end * 1000);
-    const timeZone = brief.timeZone;
-    const earlierDay = cutoff.toLocaleDateString('en-CA', { timeZone }) !== brief.date;
-    const localTime = cutoff.toLocaleTimeString('en-US', {
-      timeZone,
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-      ...(earlierDay && { weekday: 'short' })
-    });
-    lines.push(
-      `Rain 24h  ${value} ${unit}${estimated ? ' (estimated)' : ''}`,
-      'Source    ' + (station ? station + ' · ' + source : source),
-      (estimated ? 'Through   ' : 'Observed  ') + localTime
-    );
-  }
+  lines.push(...formatRainfall(brief));
   if (brief.outdoors) {
     lines.push(
       'Outdoors  ' + chalk.green(time(brief.outdoors.start) + ' – ' + time(brief.outdoors.end))

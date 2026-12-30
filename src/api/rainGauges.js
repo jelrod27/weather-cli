@@ -66,16 +66,16 @@ function rainMapRows(lines, section) {
     .map((fields) => Object.fromEntries(columns.map((name, i) => [name, fields[i]])));
 }
 
-async function countyGauge(origin, options) {
+async function countyGauges(origin, options) {
   const { data } = await httpClient.get(RAIN_MAP, { ...options, responseType: 'text' });
-  if (typeof data !== 'string') return null;
+  if (typeof data !== 'string') return [];
   const lines = data.split(/\r?\n/);
   // The report end is shared by all gauges, including offline stations.
   const polls = new Map(rainMapRows(lines, 'gage_station').map((row) => [row.id, row.poll_time]));
-  let nearest = null;
+  const gauges = [];
   for (const row of rainMapRows(lines, 'gage_rain')) {
     const distance = distanceKm(origin, decimal(row.latitude), decimal(row.longitude));
-    if (distance > RADIUS_KM || (nearest && distance >= nearest.distanceKm)) continue;
+    if (distance > RADIUS_KM) continue;
     const inches = decimal(row.hour_24);
     const end = pacificTime(row.report_time);
     const station = stripControlChars(row.name?.replaceAll('&#39;', "'"), { maxLength: 80 });
@@ -90,7 +90,7 @@ async function countyGauge(origin, options) {
       !isFreshGauge({ end, polledAt })
     )
       continue;
-    nearest = {
+    gauges.push({
       mm: inches * 25.4,
       end,
       polledAt,
@@ -98,9 +98,9 @@ async function countyGauge(origin, options) {
       station,
       stationId,
       distanceKm: distance
-    };
+    });
   }
-  return nearest;
+  return gauges;
 }
 
 function usgsTotal(series, rows) {
@@ -144,7 +144,7 @@ function usgsTotal(series, rows) {
   };
 }
 
-async function usgsGauge(origin, options) {
+async function usgsGauges(origin, options) {
   const { lat, lon } = origin;
   const dy = RADIUS_KM / 110;
   const dx = dy / Math.cos(lat * RAD);
@@ -160,7 +160,7 @@ async function usgsGauge(origin, options) {
     }
   });
   // Metadata can lag the actual readings by several hours. Use it only to
-  // weed out inactive stations before requesting the nearest three series.
+  // weed out inactive stations before requesting their readings.
   const candidates = data.features
     .map(({ properties, geometry }) => {
       const [x, y] = geometry?.coordinates ?? [];
@@ -178,30 +178,37 @@ async function usgsGauge(origin, options) {
         /^USGS-\d+$/.test(s.monitoring_location_id) &&
         Date.parse(s.end) >= Date.now() - 48 * HOUR * 1000
     )
-    .sort((a, b) => a.distanceKm - b.distanceKm)
-    .slice(0, 3);
-  if (!candidates.length) return null;
+    .sort((a, b) => a.distanceKm - b.distanceKm);
   const start = new Date(Date.now() - 26 * HOUR * 1000).toISOString().split('.')[0] + 'Z';
-  const result = await httpClient.get(USGS + '/continuous/items', {
-    ...options,
-    params: {
-      f: 'json',
-      time_series_id: candidates.map((s) => s.id).join(','),
-      datetime: start + '/..',
-      limit: 1200
+  // Three 5-minute series fit within the response size limit. Keep completed
+  // batches if a later request times out or fails.
+  const gauges = [];
+  for (let i = 0; i < candidates.length && !options.signal.aborted; i += 3) {
+    const batch = candidates.slice(i, i + 3);
+    const result = await httpClient
+      .get(USGS + '/continuous/items', {
+        ...options,
+        params: {
+          f: 'json',
+          time_series_id: batch.map((s) => s.id).join(','),
+          datetime: start + '/..',
+          limit: 1200
+        }
+      })
+      .catch(() => null);
+    if (!Array.isArray(result?.data?.features)) break;
+    const rows = result.data.features.map((feature) => feature?.properties).filter(Boolean);
+    for (const series of batch) {
+      const observation = usgsTotal(series, rows);
+      if (observation) gauges.push(observation);
     }
-  });
-  const rows = result.data.features.map((feature) => feature.properties);
-  for (const series of candidates) {
-    const observation = usgsTotal(series, rows);
-    if (observation) return observation;
   }
-  return null;
+  return gauges;
 }
 
-export async function fetchRainGauge({ coord, sys }) {
+export async function fetchRainGauges({ coord, sys }) {
   if (sys.country !== 'US' || !Number.isFinite(coord?.lat) || !Number.isFinite(coord.lon))
-    return null;
+    return [];
   // Gauge requests are optional. Share one deadline and never retry them.
   const options = {
     timeout: 2000,
@@ -209,9 +216,19 @@ export async function fetchRainGauge({ coord, sys }) {
     'axios-retry': { retries: 0 }
   };
   const { lat, lon } = coord;
-  if (lat >= 37.63 && lat <= 38.14 && lon >= -122.47 && lon <= -121.5) {
-    const gauge = await countyGauge(coord, options).catch(() => null);
-    if (gauge) return gauge;
+  const inCountyArea = lat >= 37.63 && lat <= 38.14 && lon >= -122.47 && lon <= -121.5;
+  const [county, usgs] = await Promise.all([
+    inCountyArea ? countyGauges(coord, options).catch(() => []) : [],
+    usgsGauges(coord, options).catch(() => [])
+  ]);
+  // Station IDs are numeric for the county and USGS-prefixed for USGS.
+  // Count each station only once, keeping its most recent complete report.
+  const stations = new Map();
+  for (const gauge of [...county, ...usgs]) {
+    const existing = stations.get(gauge.stationId);
+    if (!existing || gauge.end > existing.end) stations.set(gauge.stationId, gauge);
   }
-  return usgsGauge(coord, options).catch(() => null);
+  return [...stations.values()].sort(
+    (a, b) => a.distanceKm - b.distanceKm || a.stationId.localeCompare(b.stationId)
+  );
 }

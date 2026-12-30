@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { join } from 'path';
 import { homedir } from 'os';
+import { WeatherError, ERROR_CODES } from './utils/errors.js';
 import { processTemperatureOptions } from './units.js';
 
 const XDG_CONFIG_HOME = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
@@ -87,6 +88,30 @@ async function setDefaultLocation(location) {
 async function setDefaultUnits(units) {
   const config = await loadConfig();
   config.defaultUnits = units;
+  await saveConfig(config);
+}
+
+const GAUGE_CHOICE = /^(?:nearest|weighted|(?:USGS-)?[0-9]{1,20})$/;
+
+export function parseGaugeChoice(value) {
+  if (!GAUGE_CHOICE.test(value)) {
+    throw new WeatherError(
+      'Choose nearest, weighted, or a station ID from weather brief --list-gauges.',
+      ERROR_CODES.INVALID_INPUT
+    );
+  }
+  return value;
+}
+
+export async function getDefaultGauge() {
+  const { rainGauge } = await loadConfig();
+  return typeof rainGauge === 'string' && GAUGE_CHOICE.test(rainGauge) ? rainGauge : 'nearest';
+}
+
+export async function setDefaultGauge(value) {
+  const config = await loadConfig();
+  if (value === 'nearest') delete config.rainGauge;
+  else config.rainGauge = parseGaugeChoice(value);
   await saveConfig(config);
 }
 

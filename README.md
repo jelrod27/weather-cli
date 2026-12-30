@@ -114,18 +114,37 @@ and the local time the period ended. A San Ramon example looks like this.
 
 ```text
 Rain 24h  1.87 in
-Source    Danville Library · Contra Costa County
+Source    Danville Library · Contra Costa County · 2.98 mi away
 Observed  9:42 AM PST
 ```
 
-For U.S. locations, the brief looks for a gauge within 10 km (6.2 miles)
-with a report no more than 90 minutes old. It checks
-[Contra Costa County RainMap](https://www.ccflood.us/rainmap.html) first
-in the county's area, then checks up to three nearby
-[USGS precipitation gauges](https://api.waterdata.usgs.gov/docs/ogcapi/).
-The county publishes a 24-hour total. USGS readings must cover the full day
-at regular intervals. Gauge totals represent conditions at that station
-and can include melted snow.
+The default is the **nearest** qualifying U.S. gauge within 10 km (6.2 miles).
+Distances are measured from the coordinates returned for the requested place.
+For a city, this may be several miles from your home. The brief compares
+[USGS precipitation gauges](https://api.waterdata.usgs.gov/docs/ogcapi/)
+and [Contra Costa County RainMap](https://www.ccflood.us/rainmap.html)
+where available. Reports must be no more than 90 minutes old. USGS readings
+must cover the full day at regular intervals. Gauges can include melted snow.
+
+```bash
+weather brief --list-gauges         # IDs, distances and 24-hour totals
+weather brief --gauge weighted      # average up to three gauges for this run
+weather brief --gauge 34            # use Rocky Ridge near San Ramon
+weather config --gauge 34           # save a preferred station
+weather config --gauge weighted     # save weighted mode instead
+weather config --gauge nearest      # restore the default
+```
+
+Use `--gauge` on `brief` to override the saved choice for one run. Use the
+exact ID from the list, including the `USGS-` prefix for USGS stations. If a
+preferred station is unavailable or out of range, the brief tells you and
+uses the nearest qualifying gauge. The saved choice stays in place.
+
+Weighted mode uses the closest three reporting stations, or two when only two
+qualify. A gauge twice as close gets twice the weight. A station at the exact
+location or a lone reporting gauge supplies the reading directly. Each station
+contributes its own rolling 24-hour total. If the periods end at different
+times, the brief shows each time beside its station.
 
 If no qualifying gauge is available, including outside the U.S., the brief
 labels the total `(estimated)` and shows `Source    Open-Meteo` and a
@@ -133,12 +152,15 @@ labels the total `(estimated)` and shows `Source    Open-Meteo` and a
 rain and showers from [Open-Meteo](https://open-meteo.com/en/docs).
 It excludes snow and can change as the model updates.
 
-Fahrenheit uses inches and Celsius uses millimeters. Alerts leave the total
+Fahrenheit uses inches and miles. Celsius uses millimeters and kilometers. Alerts leave the total
 visible. The brief omits these lines for dry days or incomplete data.
 In `--json`, `rainfall24h` includes `amount`, `unit`, `end` (Unix seconds),
 `estimated` and `source`. Gauge observations also include `station`,
-`stationId` and `distanceKm`. A dry period has a zero amount. Missing or
-invalid data gives `null`.
+`stationId` and `distanceKm`. Weighted results have `estimated: true`, use
+the latest contributing time for `end` and include a `stations` array with
+individual readings, times, distances and fractional weights.
+`gaugeSelection` records the requested choice and the method used.
+A dry period has a zero amount. Missing or invalid data gives `null`.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jelrod27/weather-cli/main/docs/media/weather-cli-brief.gif" alt="weather brief Melbourne showing light drizzle, a 78% precipitation chance from 3 PM to 4 PM and an outdoor window from 7 PM to 8 PM" width="542">
