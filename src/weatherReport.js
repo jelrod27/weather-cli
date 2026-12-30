@@ -16,7 +16,7 @@ import { wmoToOwm, usAqiToOwmAqi } from './api/wmoToOwm.js';
  *     current: { name, coord, sys, main, wind, weather, uv_index,
  *               visibility, dew_point, cloud_cover, cape, solar_radiation,
  *               precip_probability, pressure_trend, dt },
- *     forecast: { list: [{ dt, main, weather, wind, aqi, dt_txt }] },
+ *     forecast: { list: [{ dt, main, weather, wind, aqi, dt_txt }], today },
  *     pollution: { list: [{ main: { aqi } }] },
  *     dailyAqi: { <dateString>: <1-5> },
  *     windUnit, alerts, minutely, timezone,
@@ -110,6 +110,16 @@ export function normalizeToOwmShape({ place, forecast, airQuality, windUnit = 'm
     dailyAqiMap[dateKey] = aqi;
   }
 
+  // Keep the first local day, including a possible 25th hour on DST rollback.
+  // Open-Meteo timestamps precipitation probability at the END of each hour.
+  const hours = (hourly.time || []).slice(1, 26).map((time, i) => ({
+    end: isoToUnix(time),
+    temperature: hourly.temperature_2m?.[i + 1] ?? null,
+    windSpeed: hourly.wind_speed_10m?.[i + 1] ?? null,
+    weatherCode: hourly.weather_code?.[i + 1] ?? null,
+    probability: hourly.precipitation_probability?.[i + 1] ?? null
+  }));
+
   const list = [];
   const times = hourly.time || [];
   // Open-Meteo hourly starts at 00:00 local with no past_days, so times[0] is
@@ -202,7 +212,14 @@ export function normalizeToOwmShape({ place, forecast, airQuality, windUnit = 'm
       pressure_trend: pressureTrend,
       dt
     },
-    forecast: { list },
+    forecast: {
+      list,
+      today: {
+        hours,
+        high: daily.temperature_2m_max?.[0] ?? null,
+        low: daily.temperature_2m_min?.[0] ?? null
+      }
+    },
     pollution,
     dailyAqi: dailyAqiMap,
     windUnit,
