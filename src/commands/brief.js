@@ -136,8 +136,10 @@ export function buildBrief(report, gauges = [], requested = 'nearest') {
 
 export function formatBrief(brief) {
   const temp = (value) => formatTemp(value, brief.displayUnit);
+  const weighted = brief.rainfall24h?.stations && brief.rainfall24h.amount > 0;
   const lines = [
     ...brief.alerts.map((headline) => chalk.bold.red('Alert     ' + headline)),
+    ...(weighted && brief.alerts.length ? [''] : []),
     chalk.bold.cyan(brief.weekday + ' · ' + brief.location),
     '',
     'Now       ' + chalk.bold(temp(brief.temperature)) + ' · ' + brief.condition,
@@ -148,8 +150,10 @@ export function formatBrief(brief) {
   const chance = peak ? peak.probability + '%' : 'Unavailable';
   const interval = peak?.probability ? ' from ' + time(peak.start) + ' to ' + time(peak.end) : '';
   lines.push('Precip    ' + chance + interval);
+  if (weighted) lines.push('');
   lines.push(...formatRainfall(brief));
   if (brief.outdoors) {
+    if (weighted) lines.push('');
     lines.push(
       'Outdoors  ' + chalk.green(time(brief.outdoors.start) + ' – ' + time(brief.outdoors.end))
     );

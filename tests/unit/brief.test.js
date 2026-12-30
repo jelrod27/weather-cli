@@ -156,8 +156,12 @@ describe('weather brief', () => {
     expect(average.rainfall24h.amount).toBeGreaterThan(1.33);
     expect(average.rainfall24h.amount).toBeLessThan((1.33 + 2) / 2);
     const text = await brief('--gauge', 'weighted');
-    expect(text).toContain('(weighted average)');
-    expect(text.match(/mi away/g)).toHaveLength(2);
+    expect(text).toContain('(weighted)');
+    expect(text).toMatch(/\(weighted\)\n\n  Wiedemann Hill +[\d.]+ mi    1\.33 in/);
+    expect(text).toMatch(/  Rocky Ridge +[\d.]+ mi    2\.00 in/);
+    expect(text).toContain('\n\n  Contra Costa County · 8:45 AM PST');
+    expect(text.match(/Contra Costa County/g)).toHaveLength(1);
+    expect(text).not.toContain('away');
     expect(text.match(/8:45 AM PST/g)).toHaveLength(1);
     expect(await brief('--gauge', '34')).toContain('Rain 24h  2.00 in');
     expect(await brief()).toContain('Rain 24h  1.33 in');
@@ -180,7 +184,7 @@ describe('weather brief', () => {
       used: 'preferred'
     });
     await configure('weighted');
-    expect(await runBrief()).toContain('(weighted average)');
+    expect(await runBrief()).toContain('(weighted)');
     await configure('nearest');
     expect(await runBrief()).toContain('Source    Wiedemann Hill');
     expect(await loadConfig()).toEqual({ defaultLocation: 'San Ramon CA' });

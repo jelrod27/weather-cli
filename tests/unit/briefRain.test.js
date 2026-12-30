@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { selectRainfall, formatRainfall } from '../../src/commands/briefRain.js';
 
@@ -29,9 +30,33 @@ describe('rainfall selection', () => {
       timeZone: 'America/Los_Angeles',
       date: '2026-07-14'
     });
-    expect(lines[1]).toMatch(/Station 1.*1.00 km away.*9:00 AM PDT/);
-    expect(lines[2]).toMatch(/Station 2.*2.00 km away.*8:45 AM PDT/);
-    expect(lines[3]).toMatch(/Station 3.*3.00 km away.*8:30 AM PDT/);
+    expect(lines.map(stripVTControlCharacters)).toEqual([
+      'Rain 24h  7.0 mm (weighted)',
+      '',
+      '  Station 1    1.00 km     0.0 mm · 9:00 AM PDT',
+      '  Station 2    2.00 km    11.0 mm · 8:45 AM PDT',
+      '  Station 3    3.00 km    22.0 mm · 8:30 AM PDT',
+      '',
+      '  County'
+    ]);
+  });
+
+  it('keeps differing sources beside their readings and shares the observation time', () => {
+    const result = select('weighted', [
+      gauges[0],
+      { ...gauges[1], source: 'USGS', end, station: 'Gauge 12' }
+    ]);
+    const lines = formatRainfall({
+      ...result,
+      timeZone: 'America/Los_Angeles',
+      date: '2026-07-14'
+    }).map(stripVTControlCharacters);
+    expect(lines.slice(2)).toEqual([
+      '  Station 1    1.00 km     0.0 mm · County',
+      '  Gauge 12     2.00 km    11.0 mm · USGS',
+      '',
+      '  9:00 AM PDT'
+    ]);
   });
 
   it('accepts a preferred station outside the closest three', () => {

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In weighted mode, `weather brief` shows each gauge's 24-hour rainfall total beside its distance.
+
+## [0.6.3] - 2026-12-30
+
 ### Added
 
 - `weather brief --list-gauges` lists local stations. Use `--gauge` with `nearest`, `weighted` or a station ID and save the choice with `weather config --gauge`.
