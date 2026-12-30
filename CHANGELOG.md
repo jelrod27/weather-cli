@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `weather brief` shows USGS station names when available. Station IDs remain available in `--list-gauges` and JSON.
+
+## [0.6.4] - 2026-12-30
+
+### Changed
+
 - In weighted mode, `weather brief` shows each gauge's 24-hour rainfall total beside its distance.
 
 ## [0.6.3] - 2026-12-30

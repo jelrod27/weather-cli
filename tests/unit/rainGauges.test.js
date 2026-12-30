@@ -41,9 +41,10 @@ function readings(key = id, end = now) {
   }));
 }
 
-function mockUsgs(metadata, rows) {
+function mockUsgs(metadata, rows, names = []) {
   http.get
     .mockResolvedValueOnce({ data: { features: metadata } })
+    .mockResolvedValueOnce({ data: { features: names } })
     .mockResolvedValueOnce({ data: { features: rows } });
 }
 
@@ -55,6 +56,69 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('rain gauges', () => {
+  it('joins names by ID in one lookup even when USGS returns stations out of order', async () => {
+    mockUsgs(
+      [series(), series(otherId, 33.78)],
+      [...readings(), ...readings(otherId)],
+      [
+        {
+          properties: {
+            id: 'USGS-456',
+            monitoring_location_name: '771.11 N. Halawa Valley RG at tunnel, Oahu, HI',
+            state_code: '15'
+          }
+        },
+        {
+          properties: {
+            id: 'USGS-123',
+            monitoring_location_name: '772.3 Moanalua RG No. 1 at alt 1,000 ft, Oahu, HI',
+            state_code: '15'
+          }
+        }
+      ]
+    );
+    const gauges = await fetchRainGauges(atlanta);
+    expect(gauges).toMatchObject([
+      { stationId: 'USGS-123', station: 'Moanalua No. 1' },
+      { stationId: 'USGS-456', station: 'North Halawa Valley at Tunnel' }
+    ]);
+    expect(http.get.mock.calls[1][0]).toMatch(/monitoring-locations\/items$/);
+    expect(http.get.mock.calls[1][1].params.id).toBe('USGS-123,USGS-456');
+    expect(http.get.mock.calls[1][1].signal).toBe(http.get.mock.calls[2][1].signal);
+    expect(http.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('sanitizes station labels and keeps the ID for unnamed gauges', async () => {
+    mockUsgs(
+      [series(), series(otherId, 33.78)],
+      [...readings(), ...readings(otherId)],
+      [
+        { properties: { id: 'USGS-456', monitoring_location_name: '  ' } },
+        {
+          properties: {
+            id: 'USGS-123',
+            monitoring_location_name: 'South \x1b[31mRiver   at Atlanta, GA'
+          }
+        },
+        { properties: { id: 'USGS-999', monitoring_location_name: 'Unrelated' } }
+      ]
+    );
+    expect(await fetchRainGauges(atlanta)).toMatchObject([
+      { station: 'South River at Atlanta, GA' },
+      { station: 'USGS-456' }
+    ]);
+  });
+
+  it('preserves the observation if station metadata times out', async () => {
+    http.get
+      .mockResolvedValueOnce({ data: { features: [series()] } })
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ data: { features: readings() } });
+    const [gauge] = await fetchRainGauges(atlanta);
+    expect(gauge).toMatchObject({ station: 'USGS-123', stationId: 'USGS-123', end: now / 1000 });
+    expect(gauge.mm).toBeCloseTo(0.96 * 25.4);
+  });
+
   it('uses the Pacific summer report end and skips offline and invalid gauges', async () => {
     http.get.mockResolvedValueOnce({
       data: [
@@ -103,7 +167,7 @@ describe('rain gauges', () => {
     mockUsgs(sites, []);
     http.get.mockResolvedValueOnce({ data: { features: readings('d'.repeat(32)) } });
     expect(await fetchRainGauges(atlanta)).toMatchObject([{ stationId: 'USGS-456' }]);
-    expect(http.get.mock.calls[2][1].params.time_series_id).toBe('d'.repeat(32));
+    expect(http.get.mock.calls[3][1].params.time_series_id).toBe('d'.repeat(32));
   });
 
   it('retains complete stations if the next batch times out', async () => {
@@ -113,7 +177,7 @@ describe('rain gauges', () => {
     mockUsgs(sites, readings());
     http.get.mockRejectedValueOnce(new Error('timeout'));
     expect(await fetchRainGauges(atlanta)).toMatchObject([{ stationId: 'USGS-123' }]);
-    expect(http.get).toHaveBeenCalledTimes(3);
+    expect(http.get).toHaveBeenCalledTimes(4);
   });
 
   it('rejects the repeated Pacific hour when the offset is unknown', async () => {
@@ -151,7 +215,7 @@ describe('rain gauges', () => {
       mm: 0,
       end: now / 1000 - 900
     });
-    expect(http.get.mock.calls[1][1].params.time_series_id).toBe(id + ',' + otherId);
+    expect(http.get.mock.calls[2][1].params.time_series_id).toBe(id + ',' + otherId);
   });
 
   it.each([

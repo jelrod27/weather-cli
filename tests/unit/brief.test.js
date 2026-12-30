@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { registerAll } from '../../src/commands/index.js';
 import http from '../../src/api/http.js';
 import { setDefaultLocation, loadConfig, saveConfig } from '../../src/config.js';
-import { clearCache } from '../../src/cache.js';
+import { clearCache, loadCache, saveCache } from '../../src/cache.js';
 
 vi.mock('../../src/api/http.js', () => ({ default: { get: vi.fn() } }));
 const cleanup = await vi.hoisted(async () => {
@@ -140,6 +140,33 @@ describe('weather brief', () => {
       source: 'Contra Costa County',
       station: 'Wiedemann Hill'
     });
+    expect(http.get).not.toHaveBeenCalled();
+  });
+
+  it('refreshes legacy gauge labels without expiring the forecast', async () => {
+    await brief();
+    const cache = await loadCache();
+    const entry = Object.values(cache)[0];
+    entry.rainGauges = {
+      checkedAt: Date.now(),
+      observations: [
+        {
+          station: 'Gauge 123',
+          stationId: 'USGS-123',
+          source: 'USGS',
+          end: hour(9),
+          distanceKm: 2,
+          mm: 10
+        }
+      ]
+    };
+    await saveCache(cache);
+    rainMap = nearby;
+    http.get.mockClear();
+    expect(await brief()).toContain('Wiedemann Hill');
+    expect(http.get.mock.calls.some(([url]) => url.endsWith('/forecast'))).toBe(false);
+    http.get.mockClear();
+    await brief();
     expect(http.get).not.toHaveBeenCalled();
   });
 

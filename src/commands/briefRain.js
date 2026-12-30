@@ -154,7 +154,7 @@ export function listGauges(gauges, brief, json) {
   return [
     'Reporting gauges near ' + brief.location + ' · Rain 24h',
     ...stations.map((s) => {
-      const name = s.source === 'USGS' ? s.stationId : s.stationId + '  ' + s.station;
+      const name = s.station === s.stationId ? s.stationId : s.stationId + '  ' + s.station;
       return [
         name,
         distance(s.distanceKm, unit),

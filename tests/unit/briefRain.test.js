@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { selectRainfall, formatRainfall } from '../../src/commands/briefRain.js';
+import { selectRainfall, formatRainfall, listGauges } from '../../src/commands/briefRain.js';
 
 const end = Date.parse('2026-07-14T16:00:00Z') / 1000;
 const gauges = [1, 2, 3, 4].map((distanceKm, i) => ({
@@ -57,6 +57,24 @@ describe('rainfall selection', () => {
       '',
       '  9:00 AM PDT'
     ]);
+  });
+
+  it('displays the station name and preserves the selectable ID in lists and JSON', () => {
+    const site = { ...gauges[1], station: 'Moanalua No. 1', stationId: 'USGS-123', source: 'USGS' };
+    const brief = {
+      ...select('USGS-123', [site]),
+      displayUnit: 'celsius',
+      location: 'Kaneohe, US',
+      timeZone: 'Pacific/Honolulu',
+      date: '2026-07-14'
+    };
+    const text = formatRainfall(brief).join('\n');
+    expect(text).toContain('Source    Moanalua No. 1 · USGS');
+    expect(text).not.toContain('USGS-123');
+    expect(brief.rainfall24h.stationId).toBe('USGS-123');
+    expect(listGauges([site], brief, false)).toContain('USGS-123  Moanalua No. 1');
+    const fallback = { ...site, station: site.stationId };
+    expect(listGauges([fallback], brief, false).match(/USGS-123/g)).toHaveLength(1);
   });
 
   it('accepts a preferred station outside the closest three', () => {
