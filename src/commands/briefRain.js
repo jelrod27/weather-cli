@@ -96,13 +96,13 @@ function totalLabel({ amount, unit }) {
   return value + ' ' + unit;
 }
 
-function weightedLines(rain, brief) {
-  const { stations, end } = rain;
-  const source = stations[0].source;
+function stationLines(stations, brief, { showIds = false } = {}) {
+  const { source, end } = stations[0];
   const sharedSource = stations.every((s) => s.source === source);
   const sharedTime = stations.every((s) => s.end === end);
   const rows = stations.map((s) => ({
-    name: s.station,
+    name: showIds && s.station === s.stationId ? '—' : s.station,
+    id: s.stationId,
     distance: distance(s.distanceKm, s.unit),
     total: totalLabel(s),
     details: [!sharedSource && s.source, !sharedTime && observationTime(s.end, brief)]
@@ -110,14 +110,31 @@ function weightedLines(rain, brief) {
       .join(' · ')
   }));
   // Measure plain text before applying terminal colors.
-  const width = (key) => Math.max(...rows.map((row) => row[key].length));
-  const lines = ['Rain 24h  ' + chalk.bold.cyan(totalLabel(rain)) + ' (weighted)', ''];
+  const width = (key, title) =>
+    Math.max(showIds ? title.length : 0, ...rows.map((row) => row[key].length));
+  const nameWidth = width('name', 'Station');
+  const distanceWidth = width('distance', 'Distance');
+  const totalWidth = width('total', 'Rain 24h');
+  const gap = showIds ? '   ' : '    ';
+  const lines = [];
+  if (showIds) {
+    const headings = [
+      'Station'.padEnd(nameWidth),
+      'Distance'.padStart(distanceWidth),
+      'Rain 24h'.padStart(totalWidth),
+      'Station ID'
+    ];
+    lines.push('  ' + chalk.gray(headings.join(gap)));
+  }
   for (const row of rows) {
-    const name = chalk.white(row.name.padEnd(width('name')));
-    const range = chalk.gray(row.distance.padStart(width('distance')));
-    const total = chalk.white(row.total.padStart(width('total')));
+    const columns = [
+      chalk.white(row.name.padEnd(nameWidth)),
+      chalk.gray(row.distance.padStart(distanceWidth)),
+      chalk.white(row.total.padStart(totalWidth))
+    ];
+    if (showIds) columns.push(chalk.gray(row.id));
     const details = row.details ? chalk.gray(' · ' + row.details) : '';
-    lines.push(`  ${name}    ${range}    ${total}${details}`);
+    lines.push('  ' + columns.join(gap) + details);
   }
   const footer = [sharedSource && source, sharedTime && observationTime(end, brief)]
     .filter(Boolean)
@@ -137,7 +154,13 @@ export function formatRainfall(brief) {
     lines.push('Gauge     ' + requested + ' unavailable' + (used ? ', ' + fallback[used] : ''));
   }
   if (!rain || rain.amount === 0) return lines;
-  if (rain.stations) return weightedLines(rain, brief);
+  if (rain.stations) {
+    return [
+      'Rain 24h  ' + chalk.bold.cyan(totalLabel(rain)) + ' (weighted)',
+      '',
+      ...stationLines(rain.stations, brief)
+    ];
+  }
   lines.push(
     'Rain 24h  ' + totalLabel(rain) + (rain.estimated ? ' (estimated)' : ''),
     'Source    ' + (rain.station ? sourceLabel(rain) : rain.source),
@@ -152,15 +175,8 @@ export function listGauges(gauges, brief, json) {
   if (json) return JSON.stringify({ location: brief.location, stations }, null, 2);
   if (!stations.length) return 'No recent gauge readings near ' + brief.location + '.';
   return [
-    'Reporting gauges near ' + brief.location + ' · Rain 24h',
-    ...stations.map((s) => {
-      const name = s.station === s.stationId ? s.stationId : s.stationId + '  ' + s.station;
-      return [
-        name,
-        distance(s.distanceKm, unit),
-        totalLabel(s),
-        observationTime(s.end, brief)
-      ].join(' · ');
-    })
+    chalk.bold.cyan('Rain gauges · ' + brief.location),
+    '',
+    ...stationLines(stations, brief, { showIds: true })
   ].join('\n');
 }

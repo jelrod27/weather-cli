@@ -176,7 +176,10 @@ describe('weather brief', () => {
     expect(list.stations.map((s) => s.stationId)).toEqual(['54', '34']);
     expect(list.stations[0].distanceKm).toBeLessThan(list.stations[1].distanceKm);
     http.get.mockClear();
-    expect(await brief('--list-gauges')).toMatch(/34  Rocky Ridge.*mi.*2.00 in.*8:45 AM PST/);
+    const table = await brief('--list-gauges');
+    expect(table).toMatch(/Rocky Ridge +[\d.]+ mi +2\.00 in +34\n/);
+    expect(table).toMatch(/\n\n  Contra Costa County · 8:45 AM PST$/);
+    expect(table.match(/8:45 AM PST/g)).toHaveLength(1);
     const average = JSON.parse(await brief('--gauge', 'weighted', '--json'));
     expect(average.gaugeSelection.used).toBe('weighted');
     expect(average.rainfall24h.stations).toHaveLength(2);
