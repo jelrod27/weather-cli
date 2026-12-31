@@ -135,6 +135,10 @@ weather config --gauge weighted     # save weighted mode instead
 weather config --gauge nearest      # restore the default
 ```
 
+The gauge list aligns station names, distances, 24-hour totals and station
+IDs in columns. Like the weighted brief, it shows the shared source and
+observation time below the readings.
+
 Use `--gauge` on `brief` to override the saved choice for one run. Use the
 exact ID from the list, including the `USGS-` prefix for USGS stations.
 The brief uses USGS station names where available and falls back to station

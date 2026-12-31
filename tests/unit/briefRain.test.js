@@ -72,9 +72,61 @@ describe('rainfall selection', () => {
     expect(text).toContain('Source    Moanalua No. 1 · USGS');
     expect(text).not.toContain('USGS-123');
     expect(brief.rainfall24h.stationId).toBe('USGS-123');
-    expect(listGauges([site], brief, false)).toContain('USGS-123  Moanalua No. 1');
+    expect(stripVTControlCharacters(listGauges([site], brief, false))).toMatch(
+      /Moanalua No\. 1 +2\.00 km +11\.0 mm +USGS-123/
+    );
     const fallback = { ...site, station: site.stationId };
     expect(listGauges([fallback], brief, false).match(/USGS-123/g)).toHaveLength(1);
+  });
+
+  it('aligns the station list and prints a shared source and time once', () => {
+    const brief = {
+      displayUnit: 'fahrenheit',
+      location: 'Kaneohe, US',
+      timeZone: 'Pacific/Honolulu',
+      date: '2026-07-14'
+    };
+    const sites = [
+      { ...gauges[0], station: 'Moanalua No. 1', stationId: 'USGS-123', source: 'USGS' },
+      {
+        ...gauges[1],
+        station: 'North Halawa Valley at Tunnel',
+        stationId: 'USGS-456',
+        source: 'USGS',
+        end,
+        mm: 254
+      }
+    ];
+    const lines = stripVTControlCharacters(listGauges(sites, brief, false)).split('\n');
+    expect(lines).toEqual([
+      'Rain gauges · Kaneohe, US',
+      '',
+      '  Station                         Distance   Rain 24h   Station ID',
+      '  Moanalua No. 1                   0.62 mi    0.00 in   USGS-123',
+      '  North Halawa Valley at Tunnel    1.24 mi   10.00 in   USGS-456',
+      '',
+      '  USGS · 6:00 AM HST'
+    ]);
+    const json = JSON.parse(listGauges(sites, brief, true));
+    expect(json.stations.map((s) => [s.stationId, s.source, s.end])).toEqual([
+      ['USGS-123', 'USGS', end],
+      ['USGS-456', 'USGS', end]
+    ]);
+  });
+
+  it('keeps differing times associated with the right stations', () => {
+    const brief = {
+      displayUnit: 'celsius',
+      location: 'Test',
+      timeZone: 'America/Los_Angeles',
+      date: '2026-07-14'
+    };
+    const lines = stripVTControlCharacters(listGauges(gauges.slice(0, 2), brief, false)).split(
+      '\n'
+    );
+    expect(lines[3]).toMatch(/Station 1.*1 · 9:00 AM PDT$/);
+    expect(lines[4]).toMatch(/Station 2.*2 · 8:45 AM PDT$/);
+    expect(lines.at(-1)).toBe('  County');
   });
 
   it('accepts a preferred station outside the closest three', () => {

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `weather brief --list-gauges` aligns station names, distances, 24-hour totals and IDs, with a footer for the shared source and observation time.
+
+## [0.6.5] - 2026-12-30
+
+### Changed
+
 - `weather brief` shows USGS station names when available. Station IDs remain available in `--list-gauges` and JSON.
 
 ## [0.6.4] - 2026-12-30
